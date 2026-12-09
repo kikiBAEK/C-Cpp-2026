@@ -186,7 +186,23 @@ void DrawTimer() {
     DrawCenteredText(cx, cy, buf);
 }
 
-void RedrawBoard(int showNumbers = 0) {
+void DrawThinking(int percent) {
+    int barW = 180;  // 缩短宽度，避免挡住右侧按钮
+    int barH = 18;
+    int barX = (BOARD_PX - barW) / 2;  // 居中
+    int barY = BOARD_PX + 16;
+    setfillcolor(RGB(50, 50, 60));
+    solidroundrect(barX, barY, barX + barW, barY + barH, 6, 6);
+    setfillcolor(RGB(50, 160, 90));
+    solidroundrect(barX, barY, barX + barW * percent / 100, barY + barH, 6, 6);
+    settextcolor(WHITE);
+    settextstyle(14, 0, L"微软雅黑");
+    wchar_t buf[32];
+    swprintf_s(buf, L"AI 思考中... %d%%", percent);
+    DrawCenteredText(BOARD_PX / 2, BOARD_PX + 25, buf);
+}
+
+void RedrawBoard(int showNumbers = 0, int thinkingPercent = -1) {
     BeginBatchDraw();
     setbkcolor(RGB(28, 28, 38));
     cleardevice();
@@ -209,7 +225,11 @@ void RedrawBoard(int showNumbers = 0) {
     const wchar_t* btnText = (gameOver || !playerHasMoved) ? L"回到桌面" : L"暂离";
     DrawCenteredText(BOARD_PX - 110, BOARD_PX + 30, btnText);
 
-    DrawTimer();
+    if (thinkingPercent >= 0)
+        DrawThinking(thinkingPercent);
+    else
+        DrawTimer();
+
     EndBatchDraw();
 }
 
@@ -391,7 +411,7 @@ int Minimax(int depth, int alpha, int beta, int maximizing, int role) {
     std::sort(moves.begin(), moves.end(), cmpMove);
 
     int best, v;
-    int limit = 6;  // 减少候选数量，加快深度搜索
+    int limit = 10;
     if ((int)moves.size() < limit) limit = (int)moves.size();
     if (maximizing) {
         best = -999999999;
@@ -434,30 +454,34 @@ void FindBest(int& outR, int& outC, int depth) {
             if (!board[r][c] && IsNearStone(r, c) && !(avoid && IsForbidden(r, c, aiColor)))
                 candidates.push_back(std::make_pair(r, c));
 
-    // 先检查必胜/必防
-    for (size_t i = 0; i < candidates.size(); i++) {
+    int total = (int)candidates.size();
+    int processed = 0;
+
+    for (int i = 0; i < total; i++) {
         int rr = candidates[i].first, cc = candidates[i].second;
         board[rr][cc] = aiColor;
         if (CheckFive(rr, cc, aiColor)) { board[rr][cc] = EMPTY; outR = rr; outC = cc; return; }
         board[rr][cc] = EMPTY;
     }
-    for (size_t i = 0; i < candidates.size(); i++) {
+    for (int i = 0; i < total; i++) {
         int rr = candidates[i].first, cc = candidates[i].second;
         board[rr][cc] = playerColor;
         if (CheckFive(rr, cc, playerColor)) { board[rr][cc] = EMPTY; outR = rr; outC = cc; return; }
         board[rr][cc] = EMPTY;
     }
 
-    // 限制根节点候选数量，避免深度太高时爆炸
-    int maxRoot = 12;
-    if ((int)candidates.size() > maxRoot) candidates.resize(maxRoot);
-
-    for (size_t i = 0; i < candidates.size(); i++) {
+    for (int i = 0; i < total; i++) {
         int rr = candidates[i].first, cc = candidates[i].second;
         board[rr][cc] = aiColor;
         int s = Minimax(depth, -999999999, 999999999, 0, playerColor);
         board[rr][cc] = EMPTY;
         if (s > best) { best = s; outR = rr; outC = cc; }
+
+        processed++;
+        if (processed % 3 == 0 || processed == total) {
+            int percent = total > 0 ? processed * 100 / total : 100;
+            RedrawBoard(0, percent);
+        }
     }
 }
 
@@ -467,7 +491,7 @@ void DoAIMove() {
     if (dualMode) return;
     isPlayerTurn = 0;
     ResetPlayerTimer();
-    RedrawBoard();
+    RedrawBoard(0, 0);
     Sleep(200);
     int r = 9, c = 9;
     if (moveCount == 0 && aiColor == STONE_BLACK) {

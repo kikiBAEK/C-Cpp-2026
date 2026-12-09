@@ -15,7 +15,7 @@ const int GRID = 19;
 const int CELL = 32;
 const int MARGIN = 40;
 const int BOARD_PX = MARGIN * 2 + (GRID - 1) * CELL;
-const int WIN_H = BOARD_PX + 70;
+const int WIN_H = BOARD_PX + 90;  // 略微加高以容纳进度条
 
 const int EMPTY = 0;
 const int STONE_BLACK = 1;
@@ -89,6 +89,19 @@ void ResetPlayerTimer() {
     if (timerLevel >= 4) return;
     remainTime = timerSeconds[timerLevel];
     lastTick = GetTickCount();
+}
+
+void UpdateTimer() {
+    if (timerLevel >= 4 || gameOver) return;
+    DWORD now = GetTickCount();
+    if (now - lastTick >= 1000) {
+        remainTime--;
+        lastTick = now;
+        if (remainTime <= 0) {
+            gameOver = 1;
+            viewing = 1;
+        }
+    }
 }
 
 void DrawBoard() {
@@ -187,10 +200,10 @@ void DrawTimer() {
 }
 
 void DrawThinking(int percent) {
-    int barW = 180;  // 缩短宽度，避免挡住右侧按钮
-    int barH = 18;
-    int barX = (BOARD_PX - barW) / 2;  // 居中
-    int barY = BOARD_PX + 16;
+    int barW = 160;
+    int barH = 16;
+    int barX = (BOARD_PX - barW) / 2;
+    int barY = BOARD_PX + 58;  // 移到按钮下方，避免遮挡
     setfillcolor(RGB(50, 50, 60));
     solidroundrect(barX, barY, barX + barW, barY + barH, 6, 6);
     setfillcolor(RGB(50, 160, 90));
@@ -199,7 +212,7 @@ void DrawThinking(int percent) {
     settextstyle(14, 0, L"微软雅黑");
     wchar_t buf[32];
     swprintf_s(buf, L"AI 思考中... %d%%", percent);
-    DrawCenteredText(BOARD_PX / 2, BOARD_PX + 25, buf);
+    DrawCenteredText(BOARD_PX / 2, BOARD_PX + 66, buf);
 }
 
 void RedrawBoard(int showNumbers = 0, int thinkingPercent = -1) {
@@ -225,10 +238,10 @@ void RedrawBoard(int showNumbers = 0, int thinkingPercent = -1) {
     const wchar_t* btnText = (gameOver || !playerHasMoved) ? L"回到桌面" : L"暂离";
     DrawCenteredText(BOARD_PX - 110, BOARD_PX + 30, btnText);
 
-    if (thinkingPercent >= 0)
-        DrawThinking(thinkingPercent);
-    else
-        DrawTimer();
+    // 始终绘制计时器（开了计时器时）
+    if (timerLevel < 4 && !gameOver) DrawTimer();
+    // 思考进度条单独绘制，不替换计时器
+    if (thinkingPercent >= 0) DrawThinking(thinkingPercent);
 
     EndBatchDraw();
 }
@@ -471,6 +484,9 @@ void FindBest(int& outR, int& outC, int depth) {
     }
 
     for (int i = 0; i < total; i++) {
+        UpdateTimer();  // AI 思考时也更新计时器
+        if (gameOver) return;  // 超时则提前结束
+
         int rr = candidates[i].first, cc = candidates[i].second;
         board[rr][cc] = aiColor;
         int s = Minimax(depth, -999999999, 999999999, 0, playerColor);
@@ -490,7 +506,7 @@ void AI_Hard(int& outR, int& outC) { FindBest(outR, outC, hardDepth); }
 void DoAIMove() {
     if (dualMode) return;
     isPlayerTurn = 0;
-    ResetPlayerTimer();
+    ResetPlayerTimer();  // AI 也获得完整时间
     RedrawBoard(0, 0);
     Sleep(200);
     int r = 9, c = 9;
@@ -502,6 +518,15 @@ void DoAIMove() {
         else if (difficulty == 2) AI_Medium(r, c);
         else AI_Hard(r, c);
     }
+
+    // 检查 AI 是否超时
+    if (gameOver && remainTime <= 0) {
+        MessageBox(GetHWnd(), L"时间到，AI 输了！", L"游戏结束", MB_OK);
+        RedrawBoard(1);
+        isPlayerTurn = 1;
+        return;
+    }
+
     if (NeedAvoidForbidden() && IsForbidden(r, c, aiColor)) {
         int found = 0;
         for (int rr = 0; rr < GRID && !found; rr++)
@@ -820,21 +845,14 @@ void RunGame() {
     ExMessage msg;
     int lastHoverTime = 0;
     while (1) {
-        if (!gameOver && timerLevel < 4) {
-            DWORD now = GetTickCount();
-            if (now - lastTick >= 1000) {
-                remainTime--;
-                lastTick = now;
-                RedrawBoard();
-                if (remainTime <= 0) {
-                    const wchar_t* msgText = dualMode ?
-                        (currentTurn == STONE_BLACK ? L"黑棋超时，白棋获胜！" : L"白棋超时，黑棋获胜！") :
-                        (isPlayerTurn ? L"时间到，你输了！" : L"时间到，AI 输了！");
-                    MessageBox(GetHWnd(), msgText, L"游戏结束", MB_OK);
-                    gameOver = 1; viewing = 1; RedrawBoard(1);
-                    continue;
-                }
-            }
+        UpdateTimer();  // 统一更新计时器
+        if (gameOver && remainTime <= 0) {
+            const wchar_t* msgText = dualMode ?
+                (currentTurn == STONE_BLACK ? L"黑棋超时，白棋获胜！" : L"白棋超时，黑棋获胜！") :
+                (isPlayerTurn ? L"时间到，你输了！" : L"时间到，AI 输了！");
+            MessageBox(GetHWnd(), msgText, L"游戏结束", MB_OK);
+            RedrawBoard(1);
+            continue;
         }
 
         if (peekmessage(&msg, EM_MOUSE)) {

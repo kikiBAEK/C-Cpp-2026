@@ -25,6 +25,7 @@ int board[GRID][GRID] = { 0 };
 int playerColor = STONE_BLACK;
 int aiColor = STONE_WHITE;
 int difficulty = 1;
+int hardDepth = 6;
 int useForbidden = 0;
 int enableBGM = 1;
 int enableSFX = 1;
@@ -172,15 +173,12 @@ void DrawCenteredText(int cx, int cy, const wchar_t* text) {
 
 void DrawTimer() {
     if (timerLevel >= 4 || gameOver) return;
-
     int cx = BOARD_PX / 2;
     int cy = BOARD_PX + 30;
     int radius = 18;
-
     setlinecolor(RGB(80, 80, 90));
     setlinestyle(PS_SOLID, 3);
     circle(cx, cy, radius);
-
     settextcolor(WHITE);
     settextstyle(16, 0, L"微软雅黑");
     wchar_t buf[8];
@@ -292,13 +290,13 @@ int IsForbidden(int r, int c, int role) {
 int ScoreLine(int r, int c, int dr, int dc, int role) {
     int open = 0;
     int cnt = CountDirection(r, c, dr, dc, role, open);
-    if (cnt >= 5) return 2000000;
-    if (cnt == 4 && open == 2) return 300000;
-    if (cnt == 4 && open == 1) return 40000;
-    if (cnt == 3 && open == 2) return 25000;
-    if (cnt == 3 && open == 1) return 2500;
-    if (cnt == 2 && open == 2) return 600;
-    if (cnt == 2 && open == 1) return 60;
+    if (cnt >= 5) return 5000000;
+    if (cnt == 4 && open == 2) return 800000;
+    if (cnt == 4 && open == 1) return 100000;
+    if (cnt == 3 && open == 2) return 60000;
+    if (cnt == 3 && open == 1) return 8000;
+    if (cnt == 2 && open == 2) return 1500;
+    if (cnt == 2 && open == 1) return 150;
     return 0;
 }
 
@@ -314,13 +312,26 @@ int EvaluateBoard() {
     for (int r = 0; r < GRID; r++)
         for (int c = 0; c < GRID; c++) {
             if (board[r][c] == aiColor) score += EvaluatePoint(r, c, aiColor);
-            else if (board[r][c] == playerColor) score -= EvaluatePoint(r, c, playerColor) * 13 / 10;
+            else if (board[r][c] == playerColor) score -= EvaluatePoint(r, c, playerColor) * 14 / 10;
         }
     return score;
 }
 
 int NeedAvoidForbidden() {
     return useForbidden && aiColor == STONE_BLACK;
+}
+
+int IsNearStone(int r, int c) {
+    if (history.size() == 0) return 1;
+    for (int dr = -2; dr <= 2; dr++)
+        for (int dc = -2; dc <= 2; dc++) {
+            if (dr == 0 && dc == 0) continue;
+            int nr = r + dr;
+            int nc = c + dc;
+            if (nr >= 0 && nr < GRID && nc >= 0 && nc < GRID && board[nr][nc])
+                return 1;
+        }
+    return 0;
 }
 
 void AI_Easy(int& outR, int& outC) {
@@ -330,8 +341,27 @@ void AI_Easy(int& outR, int& outC) {
     for (int r = 0; r < GRID; r++)
         for (int c = 0; c < GRID; c++) {
             if (board[r][c]) continue;
+            if (!IsNearStone(r, c)) continue;
             if (avoid && IsForbidden(r, c, aiColor)) continue;
             int s = EvaluatePoint(r, c, aiColor) + EvaluatePoint(r, c, playerColor) * 9 / 10;
+            if (s > best) { best = s; cands.clear(); cands.push_back(std::make_pair(r, c)); }
+            else if (s == best) cands.push_back(std::make_pair(r, c));
+        }
+    if (cands.empty()) { outR = 9; outC = 9; return; }
+    std::pair<int, int> p = cands[rng() % cands.size()];
+    outR = p.first; outC = p.second;
+}
+
+void AI_Medium(int& outR, int& outC) {
+    int best = -1;
+    std::vector<std::pair<int, int>> cands;
+    int avoid = NeedAvoidForbidden();
+    for (int r = 0; r < GRID; r++)
+        for (int c = 0; c < GRID; c++) {
+            if (board[r][c]) continue;
+            if (!IsNearStone(r, c)) continue;
+            if (avoid && IsForbidden(r, c, aiColor)) continue;
+            int s = EvaluatePoint(r, c, aiColor) * 2 + EvaluatePoint(r, c, playerColor);
             if (s > best) { best = s; cands.clear(); cands.push_back(std::make_pair(r, c)); }
             else if (s == best) cands.push_back(std::make_pair(r, c));
         }
@@ -349,35 +379,26 @@ bool cmpMove(const MoveScore& a, const MoveScore& b) { return a.score > b.score;
 int Minimax(int depth, int alpha, int beta, int maximizing, int role) {
     if (depth == 0) return EvaluateBoard();
     std::vector<MoveScore> moves;
-    int r, c, dr, dc, nr, nc;
-    int hasNear;
     int avoid = (useForbidden && role == STONE_BLACK);
-    for (r = 0; r < GRID; r++)
-        for (c = 0; c < GRID; c++)
-            if (!board[r][c]) {
-                hasNear = 0;
-                for (dr = -2; dr <= 2 && !hasNear; dr++)
-                    for (dc = -2; dc <= 2; dc++) {
-                        nr = r + dr; nc = c + dc;
-                        if (nr >= 0 && nr < GRID && nc >= 0 && nc < GRID && board[nr][nc]) hasNear = 1;
-                    }
-                if (hasNear || history.empty()) {
-                    if (avoid && IsForbidden(r, c, role)) continue;
-                    int sc = EvaluatePoint(r, c, role) + EvaluatePoint(r, c, 3 - role);
-                    moves.push_back({ r, c, sc });
-                }
+    for (int r = 0; r < GRID; r++)
+        for (int c = 0; c < GRID; c++)
+            if (!board[r][c] && IsNearStone(r, c)) {
+                if (avoid && IsForbidden(r, c, role)) continue;
+                int sc = EvaluatePoint(r, c, role) + EvaluatePoint(r, c, 3 - role);
+                moves.push_back({ r, c, sc });
             }
     if (moves.empty()) return 0;
     std::sort(moves.begin(), moves.end(), cmpMove);
 
     int best, v;
-    size_t i;
+    int limit = 6;  // 减少候选数量，加快深度搜索
+    if ((int)moves.size() < limit) limit = (int)moves.size();
     if (maximizing) {
         best = -999999999;
-        for (i = 0; i < moves.size(); i++) {
+        for (int i = 0; i < limit; i++) {
             int mr = moves[i].r, mc = moves[i].c;
             board[mr][mc] = role;
-            if (CheckFive(mr, mc, role)) { board[mr][mc] = EMPTY; return 2000000; }
+            if (CheckFive(mr, mc, role)) { board[mr][mc] = EMPTY; return 5000000; }
             v = Minimax(depth - 1, alpha, beta, 0, 3 - role);
             board[mr][mc] = EMPTY;
             if (v > best) best = v;
@@ -388,10 +409,10 @@ int Minimax(int depth, int alpha, int beta, int maximizing, int role) {
     }
     else {
         best = 999999999;
-        for (i = 0; i < moves.size(); i++) {
+        for (int i = 0; i < limit; i++) {
             int mr = moves[i].r, mc = moves[i].c;
             board[mr][mc] = role;
-            if (CheckFive(mr, mc, role)) { board[mr][mc] = EMPTY; return -2000000; }
+            if (CheckFive(mr, mc, role)) { board[mr][mc] = EMPTY; return -5000000; }
             v = Minimax(depth - 1, alpha, beta, 1, 3 - role);
             board[mr][mc] = EMPTY;
             if (v < best) best = v;
@@ -403,174 +424,51 @@ int Minimax(int depth, int alpha, int beta, int maximizing, int role) {
 }
 
 void FindBest(int& outR, int& outC, int depth) {
-    int r, c, dr, dc, nr, nc, s, best;
-    int hasNear;
+    int best = -999999999;
+    outR = 9; outC = 9;
     int avoid = NeedAvoidForbidden();
+    std::vector<std::pair<int, int>> candidates;
 
-    for (r = 0; r < GRID; r++)
-        for (c = 0; c < GRID; c++)
-            if (!board[r][c] && !(avoid && IsForbidden(r, c, aiColor))) {
-                board[r][c] = aiColor;
-                if (CheckFive(r, c, aiColor)) { board[r][c] = EMPTY; outR = r; outC = c; return; }
-                board[r][c] = EMPTY;
-            }
-    for (r = 0; r < GRID; r++)
-        for (c = 0; c < GRID; c++)
-            if (!board[r][c]) {
-                board[r][c] = playerColor;
-                if (CheckFive(r, c, playerColor)) { board[r][c] = EMPTY; outR = r; outC = c; return; }
-                board[r][c] = EMPTY;
-            }
-    best = -999999999;
-    outR = 9; outC = 9;
-    for (r = 0; r < GRID; r++)
-        for (c = 0; c < GRID; c++) {
-            if (board[r][c]) continue;
-            if (avoid && IsForbidden(r, c, aiColor)) continue;
-            hasNear = (history.empty());
-            if (!hasNear) {
-                for (dr = -2; dr <= 2 && !hasNear; dr++)
-                    for (dc = -2; dc <= 2; dc++) {
-                        nr = r + dr; nc = c + dc;
-                        if (nr >= 0 && nr < GRID && nc >= 0 && nc < GRID && board[nr][nc]) hasNear = 1;
-                    }
-            }
-            if (!hasNear) continue;
-            board[r][c] = aiColor;
-            s = Minimax(depth, -999999999, 999999999, 0, playerColor);
-            board[r][c] = EMPTY;
-            if (s > best) { best = s; outR = r; outC = c; }
-        }
-}
-
-struct MCTSNode {
-    int r, c;
-    int visits;
-    double wins;
-    MCTSNode* parent;
-    std::vector<MCTSNode*> children;
-    int player;
-};
-
-void DeleteTree(MCTSNode* node) {
-    if (!node) return;
-    for (size_t i = 0; i < node->children.size(); i++)
-        DeleteTree(node->children[i]);
-    delete node;
-}
-
-std::vector<std::pair<int, int>> GetCandidates(int simBoard[GRID][GRID], int role) {
-    std::vector<MoveScore> scored;
-    int avoid = (useForbidden && role == STONE_BLACK);
     for (int r = 0; r < GRID; r++)
-        for (int c = 0; c < GRID; c++) {
-            if (simBoard[r][c]) continue;
-            if (avoid && IsForbidden(r, c, role)) continue;
-            int hasNear = 0;
-            for (int dr = -2; dr <= 2 && !hasNear; dr++)
-                for (int dc = -2; dc <= 2; dc++) {
-                    int nr = r + dr, nc = c + dc;
-                    if (nr >= 0 && nr < GRID && nc >= 0 && nc < GRID && simBoard[nr][nc]) hasNear = 1;
-                }
-            if (!hasNear && history.size() > 0) continue;
-            int sc = EvaluatePoint(r, c, role) * 2 + EvaluatePoint(r, c, 3 - role);
-            scored.push_back({ r, c, sc });
-        }
-    std::sort(scored.begin(), scored.end(), cmpMove);
-    std::vector<std::pair<int, int>> res;
-    int limit = 18;
-    if ((int)scored.size() < limit) limit = (int)scored.size();
-    for (int i = 0; i < limit; i++)
-        res.push_back(std::make_pair(scored[i].r, scored[i].c));
-    return res;
-}
+        for (int c = 0; c < GRID; c++)
+            if (!board[r][c] && IsNearStone(r, c) && !(avoid && IsForbidden(r, c, aiColor)))
+                candidates.push_back(std::make_pair(r, c));
 
-int Simulate(int simBoard[GRID][GRID], int turn) {
-    int localMove = 0;
-    while (localMove < 40) {
-        auto cands = GetCandidates(simBoard, turn);
-        if (cands.empty()) return 0;
-        int topN = 6;
-        if ((int)cands.size() < topN) topN = (int)cands.size();
-        int idx = (rng() % 5 == 0) ? (rng() % cands.size()) : (rng() % topN);
-        auto mv = cands[idx];
-        simBoard[mv.first][mv.second] = turn;
-        if (CheckFive(mv.first, mv.second, turn)) return (turn == aiColor) ? 1 : -1;
-        turn = 3 - turn;
-        localMove++;
+    // 先检查必胜/必防
+    for (size_t i = 0; i < candidates.size(); i++) {
+        int rr = candidates[i].first, cc = candidates[i].second;
+        board[rr][cc] = aiColor;
+        if (CheckFive(rr, cc, aiColor)) { board[rr][cc] = EMPTY; outR = rr; outC = cc; return; }
+        board[rr][cc] = EMPTY;
     }
-    return 0;
-}
-
-void AI_MCTS(int& outR, int& outC) {
-    const int SIMULATIONS = 600;
-    MCTSNode* root = new MCTSNode{ -1, -1, 0, 0.0, nullptr, {}, aiColor };
-
-    for (int sim = 0; sim < SIMULATIONS; sim++) {
-        int simBoard[GRID][GRID];
-        memcpy(simBoard, board, sizeof(board));
-        MCTSNode* node = root;
-        int turn = aiColor;
-        int depth = 0;
-
-        while (depth < 15) {
-            if (node->children.empty()) {
-                auto cands = GetCandidates(simBoard, turn);
-                for (size_t i = 0; i < cands.size(); i++) {
-                    MCTSNode* child = new MCTSNode{ cands[i].first, cands[i].second, 0, 0.0, node, {}, turn };
-                    node->children.push_back(child);
-                }
-                if (node->children.empty()) break;
-                node = node->children[0];
-                simBoard[node->r][node->c] = turn;
-                turn = 3 - turn;
-                break;
-            }
-            double bestUCT = -1e9;
-            MCTSNode* bestChild = nullptr;
-            for (size_t i = 0; i < node->children.size(); i++) {
-                MCTSNode* ch = node->children[i];
-                double uct = (ch->visits == 0) ? 1e9 : (ch->wins / ch->visits) + 1.2 * sqrt(log(node->visits + 1.0) / ch->visits);
-                if (uct > bestUCT) { bestUCT = uct; bestChild = ch; }
-            }
-            if (!bestChild) break;
-            node = bestChild;
-            simBoard[node->r][node->c] = node->player;
-            turn = 3 - node->player;
-            depth++;
-        }
-
-        int result = Simulate(simBoard, turn);
-
-        while (node) {
-            node->visits++;
-            if (node->player == aiColor) node->wins += (result == 1) ? 1.0 : (result == -1 ? 0.0 : 0.5);
-            else node->wins += (result == -1) ? 1.0 : (result == 1 ? 0.0 : 0.5);
-            node = node->parent;
-        }
+    for (size_t i = 0; i < candidates.size(); i++) {
+        int rr = candidates[i].first, cc = candidates[i].second;
+        board[rr][cc] = playerColor;
+        if (CheckFive(rr, cc, playerColor)) { board[rr][cc] = EMPTY; outR = rr; outC = cc; return; }
+        board[rr][cc] = EMPTY;
     }
 
-    double bestRate = -1;
-    outR = 9; outC = 9;
-    for (size_t i = 0; i < root->children.size(); i++) {
-        MCTSNode* ch = root->children[i];
-        if (ch->visits > 0) {
-            double rate = ch->wins / ch->visits;
-            if (rate > bestRate) { bestRate = rate; outR = ch->r; outC = ch->c; }
-        }
+    // 限制根节点候选数量，避免深度太高时爆炸
+    int maxRoot = 12;
+    if ((int)candidates.size() > maxRoot) candidates.resize(maxRoot);
+
+    for (size_t i = 0; i < candidates.size(); i++) {
+        int rr = candidates[i].first, cc = candidates[i].second;
+        board[rr][cc] = aiColor;
+        int s = Minimax(depth, -999999999, 999999999, 0, playerColor);
+        board[rr][cc] = EMPTY;
+        if (s > best) { best = s; outR = rr; outC = cc; }
     }
-    DeleteTree(root);
 }
 
-void AI_Medium(int& outR, int& outC) { AI_MCTS(outR, outC); }
-void AI_Hard(int& outR, int& outC) { FindBest(outR, outC, 4); }
+void AI_Hard(int& outR, int& outC) { FindBest(outR, outC, hardDepth); }
 
 void DoAIMove() {
     if (dualMode) return;
     isPlayerTurn = 0;
     ResetPlayerTimer();
     RedrawBoard();
-    Sleep(350);
+    Sleep(200);
     int r = 9, c = 9;
     if (moveCount == 0 && aiColor == STONE_BLACK) {
         r = 9; c = 9;
@@ -584,7 +482,7 @@ void DoAIMove() {
         int found = 0;
         for (int rr = 0; rr < GRID && !found; rr++)
             for (int cc = 0; cc < GRID && !found; cc++)
-                if (!board[rr][cc] && !IsForbidden(rr, cc, aiColor)) {
+                if (!board[rr][cc] && IsNearStone(rr, cc) && !IsForbidden(rr, cc, aiColor)) {
                     r = rr; c = cc; found = 1;
                 }
     }
@@ -595,7 +493,7 @@ void DoAIMove() {
     hoverR = hoverC = -1;
     PlayDropSound();
     RedrawBoard();
-    Sleep(200);
+    Sleep(120);
     if (IsForbidden(r, c, aiColor)) {
         MessageBox(GetHWnd(), L"黑棋禁手，白棋获胜！", L"游戏结束", MB_OK);
         gameOver = 1; viewing = 1; RedrawBoard(1); return;
@@ -633,8 +531,11 @@ void DrawMenu() {
 
     settextstyle(22, 0, L"微软雅黑");
     settextcolor(RGB(210, 210, 210));
-    outtextxy(70, 120, L"难度：");
-    outtextxy(70, 230, L"执子：");
+
+    if (!dualMode) {
+        outtextxy(70, 120, L"难度：");
+        outtextxy(70, 230, L"执子：");
+    }
 
     auto drawBtn = [](int x, int y, int w, int h, const wchar_t* text, int sel) {
         setfillcolor(sel ? RGB(50, 130, 210) : RGB(48, 48, 58));
@@ -644,13 +545,37 @@ void DrawMenu() {
         DrawCenteredText(x + w / 2, y + h / 2, text);
         };
 
-    drawBtn(70, 150, 150, 48, L"简单", difficulty == 1);
-    drawBtn(250, 150, 150, 48, L"中等", difficulty == 2);
-    drawBtn(430, 150, 150, 48, L"困难", difficulty == 3);
+    if (!dualMode) {
+        drawBtn(70, 150, 150, 48, L"简单", difficulty == 1);
+        drawBtn(250, 150, 150, 48, L"中等", difficulty == 2);
+        drawBtn(430, 150, 150, 48, L"困难", difficulty == 3);
 
-    drawBtn(70, 260, 150, 48, L"黑棋", playerColor == STONE_BLACK);
-    drawBtn(250, 260, 150, 48, L"白棋", playerColor == STONE_WHITE);
-    drawBtn(430, 260, 150, 48, L"随机", playerColor == 0);
+        drawBtn(70, 260, 150, 48, L"黑棋", playerColor == STONE_BLACK);
+        drawBtn(250, 260, 150, 48, L"白棋", playerColor == STONE_WHITE);
+        drawBtn(430, 260, 150, 48, L"随机", playerColor == 0);
+
+        if (difficulty == 3) {
+            settextcolor(RGB(210, 210, 210));
+            settextstyle(18, 0, L"微软雅黑");
+            outtextxy(430, 205, L"深度:");
+
+            setfillcolor(RGB(48, 48, 58));
+            solidroundrect(500, 200, 540, 230, 6, 6);
+            settextcolor(WHITE);
+            settextstyle(18, 0, L"微软雅黑");
+            wchar_t buf[8];
+            swprintf_s(buf, L"%d", hardDepth);
+            DrawCenteredText(520, 215, buf);
+
+            setfillcolor(RGB(70, 70, 80));
+            solidroundrect(550, 200, 580, 215, 4, 4);
+            settextcolor(WHITE);
+            DrawCenteredText(565, 207, L"▲");
+
+            solidroundrect(550, 215, 580, 230, 4, 4);
+            DrawCenteredText(565, 222, L"▼");
+        }
+    }
 
     COLORREF forbidColor = pausedGame ? RGB(90, 90, 90) : RGB(48, 48, 58);
     setfillcolor(forbidColor);
@@ -700,11 +625,9 @@ void DrawMenu() {
     }
 
     if (pausedGame) {
-        // 两个按钮整体居中
         int btnW = 180;
-        int btnH = 60;
-        int gap = 40;
-        int totalBtnW = btnW * 2 + gap;
+        int gapBtn = 40;
+        int totalBtnW = btnW * 2 + gapBtn;
         int btnStartX = (BOARD_PX - totalBtnW) / 2;
 
         setfillcolor(RGB(50, 160, 70));
@@ -714,8 +637,8 @@ void DrawMenu() {
         DrawCenteredText(btnStartX + btnW / 2, 520, L"继续游戏");
 
         setfillcolor(RGB(210, 65, 45));
-        solidroundrect(btnStartX + btnW + gap, 490, btnStartX + btnW * 2 + gap, 550, 12, 12);
-        DrawCenteredText(btnStartX + btnW + gap + btnW / 2, 520, L"重制游戏");
+        solidroundrect(btnStartX + btnW + gapBtn, 490, btnStartX + btnW * 2 + gapBtn, 550, 12, 12);
+        DrawCenteredText(btnStartX + btnW + gapBtn + btnW / 2, 520, L"重制游戏");
     }
     else {
         setfillcolor(RGB(210, 65, 45));
@@ -750,15 +673,27 @@ void RunMenu() {
             int modeX1 = startX + titleW + gap;
             int modeX2 = modeX1 + modeW;
 
-            if (y >= 150 && y <= 198) {
-                if (x >= 70 && x <= 220 && difficulty != 1) { difficulty = 1; changed = 1; }
-                else if (x >= 250 && x <= 400 && difficulty != 2) { difficulty = 2; changed = 1; }
-                else if (x >= 430 && x <= 580 && difficulty != 3) { difficulty = 3; changed = 1; }
-            }
-            if (y >= 260 && y <= 308) {
-                if (x >= 70 && x <= 220 && playerColor != STONE_BLACK) { playerColor = STONE_BLACK; changed = 1; }
-                else if (x >= 250 && x <= 400 && playerColor != STONE_WHITE) { playerColor = STONE_WHITE; changed = 1; }
-                else if (x >= 430 && x <= 580 && playerColor != 0) { playerColor = 0; changed = 1; }
+            if (!dualMode) {
+                if (y >= 150 && y <= 198) {
+                    if (x >= 70 && x <= 220 && difficulty != 1) { difficulty = 1; changed = 1; }
+                    else if (x >= 250 && x <= 400 && difficulty != 2) { difficulty = 2; changed = 1; }
+                    else if (x >= 430 && x <= 580 && difficulty != 3) { difficulty = 3; changed = 1; }
+                }
+                if (y >= 260 && y <= 308) {
+                    if (x >= 70 && x <= 220 && playerColor != STONE_BLACK) { playerColor = STONE_BLACK; changed = 1; }
+                    else if (x >= 250 && x <= 400 && playerColor != STONE_WHITE) { playerColor = STONE_WHITE; changed = 1; }
+                    else if (x >= 430 && x <= 580 && playerColor != 0) { playerColor = 0; changed = 1; }
+                }
+                if (difficulty == 3) {
+                    if (x >= 550 && x <= 580 && y >= 200 && y <= 215) {
+                        if (hardDepth < 20) hardDepth += 2;
+                        changed = 1;
+                    }
+                    if (x >= 550 && x <= 580 && y >= 215 && y <= 230) {
+                        if (hardDepth > 2) hardDepth -= 2;
+                        changed = 1;
+                    }
+                }
             }
             if (!pausedGame && x >= 70 && x <= 110 && y >= 330 && y <= 370) {
                 useForbidden = !useForbidden;
@@ -857,7 +792,7 @@ void RunGame() {
     isPlayerTurn = 1;
     ResetPlayerTimer();
     RedrawBoard();
-    if (!dualMode && playerColor == STONE_WHITE && moveCount == 0) { Sleep(500); DoAIMove(); }
+    if (!dualMode && playerColor == STONE_WHITE && moveCount == 0) { Sleep(400); DoAIMove(); }
     ExMessage msg;
     int lastHoverTime = 0;
     while (1) {

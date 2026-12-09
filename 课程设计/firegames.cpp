@@ -13,9 +13,9 @@
 
 const int GRID = 19;
 const int CELL = 32;
-const int MARGIN = 40;
+const int MARGIN = 45;
 const int BOARD_PX = MARGIN * 2 + (GRID - 1) * CELL;
-const int WIN_H = BOARD_PX + 90;  // 略微加高以容纳进度条
+const int WIN_H = BOARD_PX + 100;
 
 const int EMPTY = 0;
 const int STONE_BLACK = 1;
@@ -105,76 +105,103 @@ void UpdateTimer() {
 }
 
 void DrawBoard() {
-    setfillcolor(RGB(222, 172, 98));
+    // 深色背景
+    setfillcolor(RGB(18, 16, 22));
     solidrectangle(0, 0, BOARD_PX, BOARD_PX);
-    setlinecolor(RGB(200, 145, 70));
-    for (int i = 0; i < BOARD_PX; i += 5) line(0, i, BOARD_PX, i);
-    setlinecolor(RGB(70, 35, 8));
-    setlinestyle(PS_SOLID, 3);
-    rectangle(MARGIN - 10, MARGIN - 10, BOARD_PX - MARGIN + 10, BOARD_PX - MARGIN + 10);
+
+    // 木板主体
+    setfillcolor(RGB(186, 138, 78));
+    solidrectangle(MARGIN - 18, MARGIN - 18, BOARD_PX - MARGIN + 18, BOARD_PX - MARGIN + 18);
+
+    // 多层木纹
+    setlinecolor(RGB(168, 120, 62));
+    for (int i = MARGIN - 15; i < BOARD_PX - MARGIN + 15; i += 4)
+        line(MARGIN - 15, i, BOARD_PX - MARGIN + 15, i);
+    setlinecolor(RGB(150, 105, 50));
+    for (int i = MARGIN - 15; i < BOARD_PX - MARGIN + 15; i += 9)
+        line(MARGIN - 15, i, BOARD_PX - MARGIN + 15, i);
+
+    // 金色细边
+    setlinecolor(RGB(180, 140, 60));
+    setlinestyle(PS_SOLID, 2);
+    rectangle(MARGIN - 16, MARGIN - 16, BOARD_PX - MARGIN + 16, BOARD_PX - MARGIN + 16);
+
+    // 深色外框
+    setlinecolor(RGB(40, 28, 12));
+    setlinestyle(PS_SOLID, 5);
+    rectangle(MARGIN - 20, MARGIN - 20, BOARD_PX - MARGIN + 20, BOARD_PX - MARGIN + 20);
+
+    // 网格
     setlinestyle(PS_SOLID, 1);
-    setlinecolor(RGB(50, 25, 5));
+    setlinecolor(RGB(45, 28, 8));
     for (int i = 0; i < GRID; i++) {
         line(MARGIN, MARGIN + i * CELL, MARGIN + (GRID - 1) * CELL, MARGIN + i * CELL);
         line(MARGIN + i * CELL, MARGIN, MARGIN + i * CELL, MARGIN + (GRID - 1) * CELL);
     }
+
+    // 星位
     int dots[] = { 3, 9, 15 };
-    setfillcolor(RGB(50, 25, 5));
+    setfillcolor(RGB(35, 20, 6));
     for (int a = 0; a < 3; a++)
         for (int b = 0; b < 3; b++)
-            fillcircle(MARGIN + dots[a] * CELL, MARGIN + dots[b] * CELL, 3);
+            fillcircle(MARGIN + dots[a] * CELL, MARGIN + dots[b] * CELL, 4.5);
 }
 
 void DrawPiece(int r, int c, int type, int order = -1) {
     int x = MARGIN + c * CELL;
     int y = MARGIN + r * CELL;
-    int rad = CELL / 2 - 2;
-    setfillcolor(RGB(140, 100, 50));
-    solidcircle(x + 1, y + 1, rad);
+    int rad = CELL / 2 - 1;
+
+    // 阴影
+    setfillcolor(RGB(30, 20, 8));
+    solidcircle(x + 3, y + 3, rad);
+
     if (type == STONE_BLACK) {
-        for (int i = rad; i > 0; --i) {
-            int v = 15 + (rad - i) * 50 / rad;
+        for (int i = rad; i >= 0; --i) {
+            int v = 15 + (rad - i) * 35 / rad;
             setfillcolor(RGB(v, v, v));
-            solidcircle(x - (rad - i) / 4, y - (rad - i) / 4, i);
+            solidcircle(x - (rad - i) * 0.25, y - (rad - i) * 0.25, i);
         }
-        setfillcolor(RGB(100, 100, 100));
-        solidcircle(x - rad / 3, y - rad / 3, rad / 5);
+        setfillcolor(RGB(140, 140, 140));
+        solidcircle(x - rad * 0.35, y - rad * 0.35, rad * 0.18);
     }
     else {
-        for (int i = rad; i > 0; --i) {
-            int v = 190 + (rad - i) * 60 / rad;
+        for (int i = rad; i >= 0; --i) {
+            int v = 210 + (rad - i) * 40 / rad;
+            if (v > 255) v = 255;
             setfillcolor(RGB(v, v, v));
-            solidcircle(x - (rad - i) / 4, y - (rad - i) / 4, i);
+            solidcircle(x - (rad - i) * 0.25, y - (rad - i) * 0.25, i);
         }
         setfillcolor(RGB(255, 255, 255));
-        solidcircle(x - rad / 3, y - rad / 3, rad / 4);
+        solidcircle(x - rad * 0.32, y - rad * 0.32, rad * 0.22);
     }
+
     if (r == lastR && c == lastC && !viewing) {
-        setfillcolor(RGB(220, 50, 50));
-        solidcircle(x, y, 3);
+        setfillcolor(RGB(210, 45, 45));
+        solidcircle(x, y, 4);
+        setlinecolor(RGB(255, 90, 90));
+        setlinestyle(PS_SOLID, 1);
+        circle(x, y, 7);
     }
+
     if (viewing && order > 0) {
         setbkmode(TRANSPARENT);
-        settextcolor(type == STONE_BLACK ? RGB(220, 220, 220) : RGB(40, 40, 40));
-        settextstyle(12, 0, L"Arial");
+        settextcolor(type == STONE_BLACK ? RGB(240, 240, 240) : RGB(25, 25, 25));
+        settextstyle(14, 0, L"Arial");
         wchar_t buf[8];
         swprintf_s(buf, L"%d", order);
         int tw = textwidth(buf);
-        outtextxy(x - tw / 2, y - 6, buf);
+        outtextxy(x - tw / 2, y - 8, buf);
     }
 }
 
 void DrawGhost(int r, int c, int type) {
     int x = MARGIN + c * CELL;
     int y = MARGIN + r * CELL;
-    int rad = CELL / 2 - 2;
-    if (type == STONE_BLACK)
-        setfillcolor(RGB(60, 60, 60));
-    else
-        setfillcolor(RGB(200, 200, 200));
+    int rad = CELL / 2 - 1;
+    setfillcolor(type == STONE_BLACK ? RGB(55, 55, 55) : RGB(195, 195, 195));
     solidcircle(x, y, rad);
-    setlinecolor(RGB(180, 180, 180));
-    setlinestyle(PS_SOLID, 1);
+    setlinecolor(RGB(140, 140, 140));
     circle(x, y, rad);
 }
 
@@ -184,40 +211,54 @@ void DrawCenteredText(int cx, int cy, const wchar_t* text) {
     outtextxy(cx - w / 2, cy - h / 2, text);
 }
 
+void DrawNiceButton(int x, int y, int w, int h, const wchar_t* text, COLORREF bg, bool selected = false) {
+    setfillcolor(RGB(10, 10, 16));
+    solidroundrect(x + 3, y + 3, x + w + 3, y + h + 3, 12, 12);
+    setfillcolor(selected ? RGB(50, 130, 210) : bg);
+    solidroundrect(x, y, x + w, y + h, 12, 12);
+    setlinecolor(selected ? RGB(140, 190, 255) : RGB(70, 70, 80));
+    setlinestyle(PS_SOLID, 1);
+    roundrect(x + 1, y + 1, x + w - 1, y + h - 1, 10, 10);
+    settextcolor(WHITE);
+    settextstyle(19, 0, L"微软雅黑");
+    DrawCenteredText(x + w / 2, y + h / 2, text);
+}
+
 void DrawTimer() {
     if (timerLevel >= 4 || gameOver) return;
     int cx = BOARD_PX / 2;
-    int cy = BOARD_PX + 30;
-    int radius = 18;
-    setlinecolor(RGB(80, 80, 90));
+    int cy = BOARD_PX + 34;
+    setfillcolor(RGB(28, 28, 38));
+    solidcircle(cx, cy, 22);
+    setlinecolor(RGB(120, 120, 130));
     setlinestyle(PS_SOLID, 3);
-    circle(cx, cy, radius);
+    circle(cx, cy, 20);
     settextcolor(WHITE);
-    settextstyle(16, 0, L"微软雅黑");
+    settextstyle(20, 0, L"微软雅黑");
     wchar_t buf[8];
     swprintf_s(buf, L"%d", remainTime);
     DrawCenteredText(cx, cy, buf);
 }
 
 void DrawThinking(int percent) {
-    int barW = 160;
-    int barH = 16;
+    int barW = 200;
+    int barH = 20;
     int barX = (BOARD_PX - barW) / 2;
-    int barY = BOARD_PX + 58;  // 移到按钮下方，避免遮挡
-    setfillcolor(RGB(50, 50, 60));
-    solidroundrect(barX, barY, barX + barW, barY + barH, 6, 6);
-    setfillcolor(RGB(50, 160, 90));
-    solidroundrect(barX, barY, barX + barW * percent / 100, barY + barH, 6, 6);
+    int barY = BOARD_PX + 64;
+    setfillcolor(RGB(28, 28, 38));
+    solidroundrect(barX, barY, barX + barW, barY + barH, 10, 10);
+    setfillcolor(RGB(40, 160, 85));
+    solidroundrect(barX, barY, barX + barW * percent / 100, barY + barH, 10, 10);
     settextcolor(WHITE);
-    settextstyle(14, 0, L"微软雅黑");
+    settextstyle(15, 0, L"微软雅黑");
     wchar_t buf[32];
-    swprintf_s(buf, L"AI 思考中... %d%%", percent);
-    DrawCenteredText(BOARD_PX / 2, BOARD_PX + 66, buf);
+    swprintf_s(buf, L"思考中  %d%%", percent);
+    DrawCenteredText(BOARD_PX / 2, BOARD_PX + 74, buf);
 }
 
 void RedrawBoard(int showNumbers = 0, int thinkingPercent = -1) {
     BeginBatchDraw();
-    setbkcolor(RGB(28, 28, 38));
+    setbkcolor(RGB(18, 16, 22));
     cleardevice();
     DrawBoard();
     for (int i = 0; i < (int)history.size(); i++) {
@@ -227,20 +268,11 @@ void RedrawBoard(int showNumbers = 0, int thinkingPercent = -1) {
     if (!gameOver && hoverR >= 0 && hoverC >= 0 && board[hoverR][hoverC] == EMPTY)
         DrawGhost(hoverR, hoverC, dualMode ? currentTurn : playerColor);
 
-    setbkmode(TRANSPARENT);
-    setfillcolor(RGB(70, 70, 80));
-    solidroundrect(40, BOARD_PX + 10, 180, BOARD_PX + 50, 8, 8);
-    settextcolor(WHITE);
-    settextstyle(16, 0, L"微软雅黑");
-    DrawCenteredText(110, BOARD_PX + 30, L"撤回");
-
-    solidroundrect(BOARD_PX - 180, BOARD_PX + 10, BOARD_PX - 40, BOARD_PX + 50, 8, 8);
+    DrawNiceButton(35, BOARD_PX + 14, 145, 42, L"撤回", RGB(45, 45, 55));
     const wchar_t* btnText = (gameOver || !playerHasMoved) ? L"回到桌面" : L"暂离";
-    DrawCenteredText(BOARD_PX - 110, BOARD_PX + 30, btnText);
+    DrawNiceButton(BOARD_PX - 180, BOARD_PX + 14, 145, 42, btnText, RGB(45, 45, 55));
 
-    // 始终绘制计时器（开了计时器时）
     if (timerLevel < 4 && !gameOver) DrawTimer();
-    // 思考进度条单独绘制，不替换计时器
     if (thinkingPercent >= 0) DrawThinking(thinkingPercent);
 
     EndBatchDraw();
@@ -484,8 +516,8 @@ void FindBest(int& outR, int& outC, int depth) {
     }
 
     for (int i = 0; i < total; i++) {
-        UpdateTimer();  // AI 思考时也更新计时器
-        if (gameOver) return;  // 超时则提前结束
+        UpdateTimer();
+        if (gameOver) return;
 
         int rr = candidates[i].first, cc = candidates[i].second;
         board[rr][cc] = aiColor;
@@ -506,7 +538,7 @@ void AI_Hard(int& outR, int& outC) { FindBest(outR, outC, hardDepth); }
 void DoAIMove() {
     if (dualMode) return;
     isPlayerTurn = 0;
-    ResetPlayerTimer();  // AI 也获得完整时间
+    ResetPlayerTimer();
     RedrawBoard(0, 0);
     Sleep(200);
     int r = 9, c = 9;
@@ -519,7 +551,6 @@ void DoAIMove() {
         else AI_Hard(r, c);
     }
 
-    // 检查 AI 是否超时
     if (gameOver && remainTime <= 0) {
         MessageBox(GetHWnd(), L"时间到，AI 输了！", L"游戏结束", MB_OK);
         RedrawBoard(1);
@@ -557,150 +588,113 @@ void DoAIMove() {
 
 void DrawMenu() {
     cleardevice();
-    setbkcolor(RGB(28, 28, 38));
+    setbkcolor(RGB(18, 16, 22));
     cleardevice();
     setbkmode(TRANSPARENT);
 
-    settextstyle(42, 0, L"微软雅黑");
-    settextcolor(RGB(245, 225, 190));
+    settextstyle(50, 0, L"微软雅黑");
+    settextcolor(RGB(255, 215, 150));
     int titleW = textwidth(L"五子棋");
-    int modeW = 140;
-    int gap = 20;
+    int modeW = 160;
+    int gap = 28;
     int totalW = titleW + gap + modeW;
     int startX = (BOARD_PX - totalW) / 2;
 
-    outtextxy(startX, 40, L"五子棋");
+    outtextxy(startX, 32, L"五子棋");
 
-    COLORREF modeColor = pausedGame ? RGB(90, 90, 90) : (dualMode ? RGB(50, 160, 70) : RGB(50, 130, 210));
-    setfillcolor(modeColor);
-    solidroundrect(startX + titleW + gap, 38, startX + titleW + gap + modeW, 82, 10, 10);
-    settextcolor(pausedGame ? RGB(160, 160, 160) : WHITE);
-    settextstyle(18, 0, L"微软雅黑");
-    DrawCenteredText(startX + titleW + gap + modeW / 2, 60, dualMode ? L"双人对战" : L"人机对战");
+    COLORREF modeColor = pausedGame ? RGB(55, 55, 65) : (dualMode ? RGB(35, 140, 65) : RGB(35, 110, 190));
+    DrawNiceButton(startX + titleW + gap, 30, modeW, 54, dualMode ? L"双人对战" : L"人机对战", modeColor, true);
 
     settextstyle(22, 0, L"微软雅黑");
-    settextcolor(RGB(210, 210, 210));
+    settextcolor(RGB(190, 190, 200));
 
     if (!dualMode) {
-        outtextxy(70, 120, L"难度：");
-        outtextxy(70, 230, L"执子：");
+        outtextxy(55, 115, L"难度");
+        outtextxy(55, 225, L"执子");
     }
 
-    auto drawBtn = [](int x, int y, int w, int h, const wchar_t* text, int sel) {
-        setfillcolor(sel ? RGB(50, 130, 210) : RGB(48, 48, 58));
-        solidroundrect(x, y, x + w, y + h, 10, 10);
-        settextcolor(WHITE);
-        settextstyle(20, 0, L"微软雅黑");
-        DrawCenteredText(x + w / 2, y + h / 2, text);
-        };
-
     if (!dualMode) {
-        drawBtn(70, 150, 150, 48, L"简单", difficulty == 1);
-        drawBtn(250, 150, 150, 48, L"中等", difficulty == 2);
-        drawBtn(430, 150, 150, 48, L"困难", difficulty == 3);
+        DrawNiceButton(55, 145, 160, 52, L"简单", RGB(42, 42, 52), difficulty == 1);
+        DrawNiceButton(235, 145, 160, 52, L"中等", RGB(42, 42, 52), difficulty == 2);
+        DrawNiceButton(415, 145, 160, 52, L"困难", RGB(42, 42, 52), difficulty == 3);
 
-        drawBtn(70, 260, 150, 48, L"黑棋", playerColor == STONE_BLACK);
-        drawBtn(250, 260, 150, 48, L"白棋", playerColor == STONE_WHITE);
-        drawBtn(430, 260, 150, 48, L"随机", playerColor == 0);
+        DrawNiceButton(55, 255, 160, 52, L"黑棋", RGB(42, 42, 52), playerColor == STONE_BLACK);
+        DrawNiceButton(235, 255, 160, 52, L"白棋", RGB(42, 42, 52), playerColor == STONE_WHITE);
+        DrawNiceButton(415, 255, 160, 52, L"随机", RGB(42, 42, 52), playerColor == 0);
 
         if (difficulty == 3) {
-            settextcolor(RGB(210, 210, 210));
+            settextcolor(RGB(190, 190, 200));
             settextstyle(18, 0, L"微软雅黑");
-            outtextxy(430, 205, L"深度:");
+            outtextxy(415, 205, L"深度");
 
-            setfillcolor(RGB(48, 48, 58));
-            solidroundrect(500, 200, 540, 230, 6, 6);
+            setfillcolor(RGB(32, 32, 42));
+            solidroundrect(485, 200, 525, 234, 8, 8);
             settextcolor(WHITE);
-            settextstyle(18, 0, L"微软雅黑");
             wchar_t buf[8];
             swprintf_s(buf, L"%d", hardDepth);
-            DrawCenteredText(520, 215, buf);
+            DrawCenteredText(505, 217, buf);
 
-            setfillcolor(RGB(70, 70, 80));
-            solidroundrect(550, 200, 580, 215, 4, 4);
-            settextcolor(WHITE);
-            DrawCenteredText(565, 207, L"▲");
-
-            solidroundrect(550, 215, 580, 230, 4, 4);
-            DrawCenteredText(565, 222, L"▼");
+            DrawNiceButton(535, 198, 34, 16, L"▲", RGB(50, 50, 60));
+            DrawNiceButton(535, 216, 34, 16, L"▼", RGB(50, 50, 60));
         }
     }
 
-    COLORREF forbidColor = pausedGame ? RGB(90, 90, 90) : RGB(48, 48, 58);
-    setfillcolor(forbidColor);
-    solidroundrect(70, 330, 110, 370, 6, 6);
+    setfillcolor(pausedGame ? RGB(50, 50, 60) : RGB(42, 42, 52));
+    solidroundrect(55, 335, 95, 375, 8, 8);
     if (useForbidden && !pausedGame) {
-        setlinecolor(RGB(80, 180, 100));
+        setlinecolor(RGB(50, 170, 80));
         setlinestyle(PS_SOLID, 3);
-        line(80, 350, 95, 365);
-        line(95, 365, 105, 335);
+        line(67, 355, 80, 368);
+        line(80, 368, 90, 340);
     }
-    settextcolor(pausedGame ? RGB(140, 140, 140) : RGB(210, 210, 210));
+    settextcolor(pausedGame ? RGB(130, 130, 130) : RGB(200, 200, 210));
     settextstyle(20, 0, L"微软雅黑");
-    outtextxy(125, 340, L"启用禁手");
+    outtextxy(110, 345, L"启用禁手");
 
-    solidroundrect(250, 330, 290, 370, 6, 6);
+    setfillcolor(RGB(42, 42, 52));
+    solidroundrect(230, 335, 270, 375, 8, 8);
     if (enableBGM) {
-        setlinecolor(RGB(80, 180, 100));
+        setlinecolor(RGB(50, 170, 80));
         setlinestyle(PS_SOLID, 3);
-        line(260, 350, 275, 365);
-        line(275, 365, 285, 335);
+        line(242, 355, 255, 368);
+        line(255, 368, 265, 340);
     }
-    settextcolor(RGB(210, 210, 210));
-    outtextxy(305, 340, L"音乐");
+    settextcolor(RGB(200, 200, 210));
+    outtextxy(285, 345, L"音乐");
 
-    solidroundrect(400, 330, 440, 370, 6, 6);
+    solidroundrect(380, 335, 420, 375, 8, 8);
     if (enableSFX) {
-        setlinecolor(RGB(80, 180, 100));
+        setlinecolor(RGB(50, 170, 80));
         setlinestyle(PS_SOLID, 3);
-        line(410, 350, 425, 365);
-        line(425, 365, 435, 335);
+        line(392, 355, 405, 368);
+        line(405, 368, 415, 340);
     }
-    outtextxy(455, 340, L"音效");
+    outtextxy(435, 345, L"音效");
 
-    settextcolor(pausedGame ? RGB(140, 140, 140) : RGB(210, 210, 210));
+    settextcolor(pausedGame ? RGB(130, 130, 130) : RGB(190, 190, 200));
     settextstyle(18, 0, L"微软雅黑");
-    outtextxy(70, 400, L"计时器：");
+    outtextxy(55, 405, L"计时器");
     const wchar_t* labels[] = { L"5秒", L"10秒", L"15秒", L"30秒", L"无限制" };
-    int baseX = 160;
+    int baseX = 145;
     for (int i = 0; i < 5; i++) {
-        int x = baseX + i * 90;
-        COLORREF btnColor = pausedGame ? RGB(90, 90, 90) : (timerLevel == i ? RGB(50, 130, 210) : RGB(48, 48, 58));
-        setfillcolor(btnColor);
-        solidroundrect(x, 390, x + 70, 430, 8, 8);
-        settextcolor(pausedGame ? RGB(160, 160, 160) : WHITE);
-        settextstyle(16, 0, L"微软雅黑");
-        DrawCenteredText(x + 35, 410, labels[i]);
+        int x = baseX + i * 100;
+        COLORREF col = pausedGame ? RGB(50, 50, 60) : (timerLevel == i ? RGB(35, 110, 190) : RGB(42, 42, 52));
+        DrawNiceButton(x, 395, 85, 42, labels[i], col, timerLevel == i);
     }
 
     if (pausedGame) {
-        int btnW = 180;
-        int gapBtn = 40;
+        int btnW = 175;
+        int gapBtn = 55;
         int totalBtnW = btnW * 2 + gapBtn;
         int btnStartX = (BOARD_PX - totalBtnW) / 2;
-
-        setfillcolor(RGB(50, 160, 70));
-        solidroundrect(btnStartX, 490, btnStartX + btnW, 550, 12, 12);
-        settextcolor(WHITE);
-        settextstyle(22, 0, L"微软雅黑");
-        DrawCenteredText(btnStartX + btnW / 2, 520, L"继续游戏");
-
-        setfillcolor(RGB(210, 65, 45));
-        solidroundrect(btnStartX + btnW + gapBtn, 490, btnStartX + btnW * 2 + gapBtn, 550, 12, 12);
-        DrawCenteredText(btnStartX + btnW + gapBtn + btnW / 2, 520, L"重制游戏");
+        DrawNiceButton(btnStartX, 500, btnW, 56, L"继续游戏", RGB(35, 140, 65));
+        DrawNiceButton(btnStartX + btnW + gapBtn, 500, btnW, 56, L"重制游戏", RGB(190, 55, 45));
     }
     else {
-        setfillcolor(RGB(210, 65, 45));
-        solidroundrect(220, 490, 440, 550, 12, 12);
-        settextcolor(WHITE);
-        settextstyle(26, 0, L"微软雅黑");
-        DrawCenteredText(330, 520, L"开 始");
+        DrawNiceButton(200, 500, 260, 56, L"开 始", RGB(190, 55, 45));
     }
 
-    setfillcolor(RGB(80, 80, 90));
-    solidroundrect(220, 580, 440, 630, 10, 10);
-    settextstyle(20, 0, L"微软雅黑");
-    DrawCenteredText(330, 605, L"退 出");
+    DrawNiceButton(200, 580, 260, 50, L"退 出", RGB(55, 55, 65));
 }
 
 void RunMenu() {
@@ -713,90 +707,90 @@ void RunMenu() {
             int x = msg.x, y = msg.y;
             int changed = 0;
 
-            settextstyle(42, 0, L"微软雅黑");
+            settextstyle(50, 0, L"微软雅黑");
             int titleW = textwidth(L"五子棋");
-            int modeW = 140;
-            int gap = 20;
+            int modeW = 160;
+            int gap = 28;
             int totalW = titleW + gap + modeW;
             int startX = (BOARD_PX - totalW) / 2;
             int modeX1 = startX + titleW + gap;
             int modeX2 = modeX1 + modeW;
 
             if (!dualMode) {
-                if (y >= 150 && y <= 198) {
-                    if (x >= 70 && x <= 220 && difficulty != 1) { difficulty = 1; changed = 1; }
-                    else if (x >= 250 && x <= 400 && difficulty != 2) { difficulty = 2; changed = 1; }
-                    else if (x >= 430 && x <= 580 && difficulty != 3) { difficulty = 3; changed = 1; }
+                if (y >= 145 && y <= 197) {
+                    if (x >= 55 && x <= 215 && difficulty != 1) { difficulty = 1; changed = 1; }
+                    else if (x >= 235 && x <= 395 && difficulty != 2) { difficulty = 2; changed = 1; }
+                    else if (x >= 415 && x <= 575 && difficulty != 3) { difficulty = 3; changed = 1; }
                 }
-                if (y >= 260 && y <= 308) {
-                    if (x >= 70 && x <= 220 && playerColor != STONE_BLACK) { playerColor = STONE_BLACK; changed = 1; }
-                    else if (x >= 250 && x <= 400 && playerColor != STONE_WHITE) { playerColor = STONE_WHITE; changed = 1; }
-                    else if (x >= 430 && x <= 580 && playerColor != 0) { playerColor = 0; changed = 1; }
+                if (y >= 255 && y <= 307) {
+                    if (x >= 55 && x <= 215 && playerColor != STONE_BLACK) { playerColor = STONE_BLACK; changed = 1; }
+                    else if (x >= 235 && x <= 395 && playerColor != STONE_WHITE) { playerColor = STONE_WHITE; changed = 1; }
+                    else if (x >= 415 && x <= 575 && playerColor != 0) { playerColor = 0; changed = 1; }
                 }
                 if (difficulty == 3) {
-                    if (x >= 550 && x <= 580 && y >= 200 && y <= 215) {
+                    if (x >= 535 && x <= 569 && y >= 198 && y <= 214) {
                         if (hardDepth < 20) hardDepth += 2;
                         changed = 1;
                     }
-                    if (x >= 550 && x <= 580 && y >= 215 && y <= 230) {
+                    if (x >= 535 && x <= 569 && y >= 216 && y <= 232) {
                         if (hardDepth > 2) hardDepth -= 2;
                         changed = 1;
                     }
                 }
             }
-            if (!pausedGame && x >= 70 && x <= 110 && y >= 330 && y <= 370) {
+            if (!pausedGame && x >= 55 && x <= 95 && y >= 335 && y <= 375) {
                 useForbidden = !useForbidden;
                 changed = 1;
             }
-            if (x >= 250 && x <= 290 && y >= 330 && y <= 370) {
+            if (x >= 230 && x <= 270 && y >= 335 && y <= 375) {
                 enableBGM = !enableBGM;
                 if (enableBGM) PlayBGM();
                 else StopBGM();
                 changed = 1;
             }
-            if (x >= 400 && x <= 440 && y >= 330 && y <= 370) {
+            if (x >= 380 && x <= 420 && y >= 335 && y <= 375) {
                 enableSFX = !enableSFX;
                 changed = 1;
             }
-            if (!pausedGame && y >= 390 && y <= 430) {
+            if (!pausedGame && y >= 395 && y <= 437) {
                 for (int i = 0; i < 5; i++) {
-                    int bx = 160 + i * 90;
-                    if (x >= bx && x <= bx + 70 && timerLevel != i) {
+                    int bx = 145 + i * 100;
+                    if (x >= bx && x <= bx + 85 && timerLevel != i) {
                         timerLevel = i;
                         changed = 1;
                         break;
                     }
                 }
             }
-            if (!pausedGame && x >= modeX1 && x <= modeX2 && y >= 38 && y <= 82) {
+            if (!pausedGame && x >= modeX1 && x <= modeX2 && y >= 30 && y <= 84) {
                 dualMode = !dualMode;
                 changed = 1;
             }
 
             if (pausedGame) {
-                int btnW = 180;
-                int gapBtn = 40;
+                int btnW = 175;
+                int gapBtn = 55;
                 int totalBtnW = btnW * 2 + gapBtn;
                 int btnStartX = (BOARD_PX - totalBtnW) / 2;
 
-                if (x >= btnStartX && x <= btnStartX + btnW && y >= 490 && y <= 550) {
+                if (x >= btnStartX && x <= btnStartX + btnW && y >= 500 && y <= 556) {
                     return;
                 }
-                if (x >= btnStartX + btnW + gapBtn && x <= btnStartX + btnW * 2 + gapBtn && y >= 490 && y <= 550) {
+                if (x >= btnStartX + btnW + gapBtn && x <= btnStartX + btnW * 2 + gapBtn && y >= 500 && y <= 556) {
                     pausedGame = 0;
                     needRedraw = 1;
                     continue;
                 }
             }
             else {
-                if (x >= 220 && x <= 440 && y >= 490 && y <= 550) {
+                if (x >= 200 && x <= 460 && y >= 500 && y <= 556) {
                     if (playerColor == 0) playerColor = (rng() % 2 == 0) ? STONE_BLACK : STONE_WHITE;
                     aiColor = 3 - playerColor;
                     return;
                 }
             }
 
-            if (x >= 220 && x <= 440 && y >= 580 && y <= 630) {
+            if (x >= 200 && x <= 460 && y >= 580 && y <= 630) {
                 StopBGM();
                 closegraph();
                 exit(0);
@@ -845,7 +839,7 @@ void RunGame() {
     ExMessage msg;
     int lastHoverTime = 0;
     while (1) {
-        UpdateTimer();  // 统一更新计时器
+        UpdateTimer();
         if (gameOver && remainTime <= 0) {
             const wchar_t* msgText = dualMode ?
                 (currentTurn == STONE_BLACK ? L"黑棋超时，白棋获胜！" : L"白棋超时，黑棋获胜！") :
@@ -876,9 +870,9 @@ void RunGame() {
             }
             if (msg.message == WM_LBUTTONDOWN) {
                 int x = msg.x, y = msg.y;
-                if (y >= BOARD_PX + 10 && y <= BOARD_PX + 50) {
-                    if (x >= 40 && x <= 180) { UndoToPlayer(); continue; }
-                    if (x >= BOARD_PX - 180 && x <= BOARD_PX - 40) {
+                if (y >= BOARD_PX + 14 && y <= BOARD_PX + 56) {
+                    if (x >= 35 && x <= 180) { UndoToPlayer(); continue; }
+                    if (x >= BOARD_PX - 180 && x <= BOARD_PX - 35) {
                         if (!gameOver && playerHasMoved) pausedGame = 1;
                         return;
                     }

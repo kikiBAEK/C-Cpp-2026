@@ -1,7 +1,18 @@
 ﻿  firegames.cpp
+C:\Users\user\source\repos\firegames\firegames\firegames.cpp(147,74): warning C4244: “参数”: 从“double”转换到“int”，可能丢失数据
+C:\Users\user\source\repos\firegames\firegames\firegames.cpp(163,49): warning C4244: “参数”: 从“double”转换到“int”，可能丢失数据
+C:\Users\user\source\repos\firegames\firegames\firegames.cpp(163,27): warning C4244: “参数”: 从“double”转换到“int”，可能丢失数据
+C:\Users\user\source\repos\firegames\firegames\firegames.cpp(166,57): warning C4244: “参数”: 从“double”转换到“int”，可能丢失数据
+C:\Users\user\source\repos\firegames\firegames\firegames.cpp(166,39): warning C4244: “参数”: 从“double”转换到“int”，可能丢失数据
+C:\Users\user\source\repos\firegames\firegames\firegames.cpp(166,23): warning C4244: “参数”: 从“double”转换到“int”，可能丢失数据
+C:\Users\user\source\repos\firegames\firegames\firegames.cpp(173,49): warning C4244: “参数”: 从“double”转换到“int”，可能丢失数据
+C:\Users\user\source\repos\firegames\firegames\firegames.cpp(173,27): warning C4244: “参数”: 从“double”转换到“int”，可能丢失数据
+C:\Users\user\source\repos\firegames\firegames\firegames.cpp(176,57): warning C4244: “参数”: 从“double”转换到“int”，可能丢失数据
+C:\Users\user\source\repos\firegames\firegames\firegames.cpp(176,39): warning C4244: “参数”: 从“double”转换到“int”，可能丢失数据
+C:\Users\user\source\repos\firegames\firegames\firegames.cpp(176,23): warning C4244: “参数”: 从“double”转换到“int”，可能丢失数据
   正在生成代码
-  9 of 224 functions ( 4.0%) were compiled, the rest were copied from previous compilation.
-    1 functions were new in current compilation
-    0 functions had inline decision re-evaluated but remain unchanged
+  14 of 224 functions ( 6.2%) were compiled, the rest were copied from previous compilation.
+    0 functions were new in current compilation
+    1 functions had inline decision re-evaluated but remain unchanged
   已完成代码的生成
   firegames.vcxproj -> C:\Users\user\source\repos\firegames\Release\firegames.exe

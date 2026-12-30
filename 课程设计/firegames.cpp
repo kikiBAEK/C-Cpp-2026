@@ -11,17 +11,18 @@
 #include <mmsystem.h>
 #pragma comment(lib, "winmm.lib")
 
-const int GRID = 19;
+// ===================== 可切换棋盘规格 =====================
+int GRID = 15;          // 运行时可改：15 或 19
 const int CELL = 32;
-const int MARGIN = 45;
-const int BOARD_PX = MARGIN * 2 + (GRID - 1) * CELL;
-const int WIN_H = BOARD_PX + 100;
+int MARGIN = 42;
+int BOARD_PX = 0;
+int WIN_H = 0;
 
 const int EMPTY = 0;
 const int STONE_BLACK = 1;
 const int STONE_WHITE = 2;
 
-int board[GRID][GRID] = { 0 };
+int board[19][19] = { 0 };   // 按最大 19 开数组
 int playerColor = STONE_BLACK;
 int aiColor = STONE_WHITE;
 int difficulty = 1;
@@ -50,6 +51,14 @@ DWORD lastTick = 0;
 int isPlayerTurn = 1;
 int currentTurn = STONE_BLACK;
 
+void UpdateBoardSize() {
+    BOARD_PX = MARGIN * 2 + (GRID - 1) * CELL;
+    WIN_H = BOARD_PX + 100;
+}
+
+int Center() { return GRID / 2; }
+
+// ===================== 音频 =====================
 void GetExeDir() {
     GetModuleFileNameW(NULL, exeDir, MAX_PATH);
     wchar_t* p = wcsrchr(exeDir, L'\\');
@@ -104,16 +113,14 @@ void UpdateTimer() {
     }
 }
 
+// ===================== 绘制 =====================
 void DrawBoard() {
-    // 深色背景
     setfillcolor(RGB(18, 16, 22));
     solidrectangle(0, 0, BOARD_PX, BOARD_PX);
 
-    // 木板主体
     setfillcolor(RGB(186, 138, 78));
     solidrectangle(MARGIN - 18, MARGIN - 18, BOARD_PX - MARGIN + 18, BOARD_PX - MARGIN + 18);
 
-    // 多层木纹
     setlinecolor(RGB(168, 120, 62));
     for (int i = MARGIN - 15; i < BOARD_PX - MARGIN + 15; i += 4)
         line(MARGIN - 15, i, BOARD_PX - MARGIN + 15, i);
@@ -121,17 +128,14 @@ void DrawBoard() {
     for (int i = MARGIN - 15; i < BOARD_PX - MARGIN + 15; i += 9)
         line(MARGIN - 15, i, BOARD_PX - MARGIN + 15, i);
 
-    // 金色细边
     setlinecolor(RGB(180, 140, 60));
     setlinestyle(PS_SOLID, 2);
     rectangle(MARGIN - 16, MARGIN - 16, BOARD_PX - MARGIN + 16, BOARD_PX - MARGIN + 16);
 
-    // 深色外框
     setlinecolor(RGB(40, 28, 12));
     setlinestyle(PS_SOLID, 5);
     rectangle(MARGIN - 20, MARGIN - 20, BOARD_PX - MARGIN + 20, BOARD_PX - MARGIN + 20);
 
-    // 网格
     setlinestyle(PS_SOLID, 1);
     setlinecolor(RGB(45, 28, 8));
     for (int i = 0; i < GRID; i++) {
@@ -139,8 +143,9 @@ void DrawBoard() {
         line(MARGIN + i * CELL, MARGIN, MARGIN + i * CELL, MARGIN + (GRID - 1) * CELL);
     }
 
-    // 星位
-    int dots[] = { 3, 9, 15 };
+    int dots[3];
+    if (GRID == 15) { dots[0] = 3; dots[1] = 7; dots[2] = 11; }
+    else { dots[0] = 3; dots[1] = 9; dots[2] = 15; }
     setfillcolor(RGB(35, 20, 6));
     for (int a = 0; a < 3; a++)
         for (int b = 0; b < 3; b++)
@@ -152,7 +157,6 @@ void DrawPiece(int r, int c, int type, int order = -1) {
     int y = MARGIN + r * CELL;
     int rad = CELL / 2 - 1;
 
-    // 阴影
     setfillcolor(RGB(30, 20, 8));
     solidcircle(x + 3, y + 3, rad);
 
@@ -278,6 +282,7 @@ void RedrawBoard(int showNumbers = 0, int thinkingPercent = -1) {
     EndBatchDraw();
 }
 
+// ===================== 规则核心（结束顺序） =====================
 int CheckFive(int r, int c, int role) {
     const int d[4][2] = { {1,0},{0,1},{1,1},{1,-1} };
     for (int k = 0; k < 4; k++) {
@@ -352,6 +357,39 @@ int IsForbidden(int r, int c, int role) {
     return IsOverline(r, c, role) || IsDoubleFour(r, c, role) || IsDoubleThree(r, c, role);
 }
 
+int IsBoardFull() {
+    for (int r = 0; r < GRID; r++)
+        for (int c = 0; c < GRID; c++)
+            if (board[r][c] == EMPTY) return 0;
+    return 1;
+}
+
+int HasLegalMove(int role) {
+    for (int r = 0; r < GRID; r++)
+        for (int c = 0; c < GRID; c++) {
+            if (board[r][c] != EMPTY) continue;
+            if (role == STONE_BLACK && useForbidden && IsForbidden(r, c, role)) continue;
+            return 1;
+        }
+    return 0;
+}
+
+/*
+ * 结束判定顺序（老师要求）：
+ * 1. 本手成五（含满盘最后一手成五）→ 胜
+ * 2. 禁手 → 黑负
+ * 3. 满盘或下家无合法着法 → 和
+ * 返回：0 继续，1 胜，2 负(禁手)，3 和
+ */
+int JudgeAfterMove(int r, int c, int role) {
+    if (CheckFive(r, c, role)) return 1;
+    if (IsForbidden(r, c, role)) return 2;
+    int nextRole = 3 - role;
+    if (IsBoardFull() || !HasLegalMove(nextRole)) return 3;
+    return 0;
+}
+
+// ===================== 评分与 AI =====================
 int ScoreLine(int r, int c, int dr, int dc, int role) {
     int open = 0;
     int cnt = CountDirection(r, c, dr, dc, role, open);
@@ -387,15 +425,25 @@ int NeedAvoidForbidden() {
 }
 
 int IsNearStone(int r, int c) {
-    if (history.size() == 0) return 1;
+    if (history.empty()) return 1;
     for (int dr = -2; dr <= 2; dr++)
         for (int dc = -2; dc <= 2; dc++) {
             if (dr == 0 && dc == 0) continue;
-            int nr = r + dr;
-            int nc = c + dc;
+            int nr = r + dr, nc = c + dc;
             if (nr >= 0 && nr < GRID && nc >= 0 && nc < GRID && board[nr][nc])
                 return 1;
         }
+    return 0;
+}
+
+int FindAnyLegal(int role, int& outR, int& outC) {
+    int avoid = (useForbidden && role == STONE_BLACK);
+    for (int r = 0; r < GRID; r++)
+        for (int c = 0; c < GRID; c++)
+            if (board[r][c] == EMPTY && !(avoid && IsForbidden(r, c, role))) {
+                outR = r; outC = c;
+                return 1;
+            }
     return 0;
 }
 
@@ -409,11 +457,16 @@ void AI_Easy(int& outR, int& outC) {
             if (!IsNearStone(r, c)) continue;
             if (avoid && IsForbidden(r, c, aiColor)) continue;
             int s = EvaluatePoint(r, c, aiColor) + EvaluatePoint(r, c, playerColor) * 9 / 10;
-            if (s > best) { best = s; cands.clear(); cands.push_back(std::make_pair(r, c)); }
-            else if (s == best) cands.push_back(std::make_pair(r, c));
+            if (s > best) { best = s; cands.clear(); cands.push_back({ r, c }); }
+            else if (s == best) cands.push_back({ r, c });
         }
-    if (cands.empty()) { outR = 9; outC = 9; return; }
-    std::pair<int, int> p = cands[rng() % cands.size()];
+    if (cands.empty()) {
+        if (!FindAnyLegal(aiColor, outR, outC)) {
+            outR = Center(); outC = Center();
+        }
+        return;
+    }
+    auto p = cands[rng() % cands.size()];
     outR = p.first; outC = p.second;
 }
 
@@ -427,18 +480,20 @@ void AI_Medium(int& outR, int& outC) {
             if (!IsNearStone(r, c)) continue;
             if (avoid && IsForbidden(r, c, aiColor)) continue;
             int s = EvaluatePoint(r, c, aiColor) * 2 + EvaluatePoint(r, c, playerColor);
-            if (s > best) { best = s; cands.clear(); cands.push_back(std::make_pair(r, c)); }
-            else if (s == best) cands.push_back(std::make_pair(r, c));
+            if (s > best) { best = s; cands.clear(); cands.push_back({ r, c }); }
+            else if (s == best) cands.push_back({ r, c });
         }
-    if (cands.empty()) { outR = 9; outC = 9; return; }
-    std::pair<int, int> p = cands[rng() % cands.size()];
+    if (cands.empty()) {
+        if (!FindAnyLegal(aiColor, outR, outC)) {
+            outR = Center(); outC = Center();
+        }
+        return;
+    }
+    auto p = cands[rng() % cands.size()];
     outR = p.first; outC = p.second;
 }
 
-struct MoveScore {
-    int r, c, score;
-};
-
+struct MoveScore { int r, c, score; };
 bool cmpMove(const MoveScore& a, const MoveScore& b) { return a.score > b.score; }
 
 int Minimax(int depth, int alpha, int beta, int maximizing, int role) {
@@ -455,16 +510,16 @@ int Minimax(int depth, int alpha, int beta, int maximizing, int role) {
     if (moves.empty()) return 0;
     std::sort(moves.begin(), moves.end(), cmpMove);
 
-    int best, v;
-    int limit = 10;
+    int limit = 12;
     if ((int)moves.size() < limit) limit = (int)moves.size();
+
     if (maximizing) {
-        best = -999999999;
+        int best = -999999999;
         for (int i = 0; i < limit; i++) {
             int mr = moves[i].r, mc = moves[i].c;
             board[mr][mc] = role;
             if (CheckFive(mr, mc, role)) { board[mr][mc] = EMPTY; return 5000000; }
-            v = Minimax(depth - 1, alpha, beta, 0, 3 - role);
+            int v = Minimax(depth - 1, alpha, beta, 0, 3 - role);
             board[mr][mc] = EMPTY;
             if (v > best) best = v;
             if (v > alpha) alpha = v;
@@ -473,12 +528,12 @@ int Minimax(int depth, int alpha, int beta, int maximizing, int role) {
         return best;
     }
     else {
-        best = 999999999;
+        int best = 999999999;
         for (int i = 0; i < limit; i++) {
             int mr = moves[i].r, mc = moves[i].c;
             board[mr][mc] = role;
             if (CheckFive(mr, mc, role)) { board[mr][mc] = EMPTY; return -5000000; }
-            v = Minimax(depth - 1, alpha, beta, 1, 3 - role);
+            int v = Minimax(depth - 1, alpha, beta, 1, 3 - role);
             board[mr][mc] = EMPTY;
             if (v < best) best = v;
             if (v < beta) beta = v;
@@ -490,14 +545,19 @@ int Minimax(int depth, int alpha, int beta, int maximizing, int role) {
 
 void FindBest(int& outR, int& outC, int depth) {
     int best = -999999999;
-    outR = 9; outC = 9;
+    outR = Center(); outC = Center();
     int avoid = NeedAvoidForbidden();
     std::vector<std::pair<int, int>> candidates;
 
     for (int r = 0; r < GRID; r++)
         for (int c = 0; c < GRID; c++)
             if (!board[r][c] && IsNearStone(r, c) && !(avoid && IsForbidden(r, c, aiColor)))
-                candidates.push_back(std::make_pair(r, c));
+                candidates.push_back({ r, c });
+
+    if (candidates.empty()) {
+        FindAnyLegal(aiColor, outR, outC);
+        return;
+    }
 
     int total = (int)candidates.size();
     int processed = 0;
@@ -535,15 +595,41 @@ void FindBest(int& outR, int& outC, int depth) {
 
 void AI_Hard(int& outR, int& outC) { FindBest(outR, outC, hardDepth); }
 
+// ===================== 对局 =====================
+void ShowEndMessage(int result, int role) {
+    if (result == 1) {
+        if (dualMode)
+            MessageBox(GetHWnd(), role == STONE_BLACK ? L"黑棋五连获胜！" : L"白棋五连获胜！", L"游戏结束", MB_OK);
+        else if (role == playerColor)
+            MessageBox(GetHWnd(), L"恭喜你，五连获胜！", L"游戏结束", MB_OK);
+        else
+            MessageBox(GetHWnd(), L"AI 五连获胜！", L"游戏结束", MB_OK);
+    }
+    else if (result == 2) {
+        MessageBox(GetHWnd(), L"黑棋禁手，白棋获胜！", L"游戏结束", MB_OK);
+    }
+    else if (result == 3) {
+        MessageBox(GetHWnd(), L"无合法着法 / 棋盘已满，和棋！", L"游戏结束", MB_OK);
+    }
+}
+
 void DoAIMove() {
     if (dualMode) return;
     isPlayerTurn = 0;
     ResetPlayerTimer();
     RedrawBoard(0, 0);
     Sleep(200);
-    int r = 9, c = 9;
+
+    int r = Center(), c = Center();
+
     if (moveCount == 0 && aiColor == STONE_BLACK) {
-        r = 9; c = 9;
+        r = Center(); c = Center();
+    }
+    else if (!HasLegalMove(aiColor)) {
+        MessageBox(GetHWnd(), L"AI 无合法着法，和棋！", L"游戏结束", MB_OK);
+        gameOver = 1; viewing = 1; RedrawBoard(1);
+        isPlayerTurn = 1;
+        return;
     }
     else {
         if (difficulty == 1) AI_Easy(r, c);
@@ -559,34 +645,36 @@ void DoAIMove() {
     }
 
     if (NeedAvoidForbidden() && IsForbidden(r, c, aiColor)) {
-        int found = 0;
-        for (int rr = 0; rr < GRID && !found; rr++)
-            for (int cc = 0; cc < GRID && !found; cc++)
-                if (!board[rr][cc] && IsNearStone(rr, cc) && !IsForbidden(rr, cc, aiColor)) {
-                    r = rr; c = cc; found = 1;
-                }
+        if (!FindAnyLegal(aiColor, r, c)) {
+            MessageBox(GetHWnd(), L"AI 无合法着法，和棋！", L"游戏结束", MB_OK);
+            gameOver = 1; viewing = 1; RedrawBoard(1);
+            isPlayerTurn = 1;
+            return;
+        }
     }
+
     board[r][c] = aiColor;
-    history.push_back(std::make_pair(r, c));
+    history.push_back({ r, c });
     lastR = r; lastC = c;
     moveCount++;
     hoverR = hoverC = -1;
     PlayDropSound();
     RedrawBoard();
     Sleep(120);
-    if (IsForbidden(r, c, aiColor)) {
-        MessageBox(GetHWnd(), L"黑棋禁手，白棋获胜！", L"游戏结束", MB_OK);
-        gameOver = 1; viewing = 1; RedrawBoard(1); return;
-    }
-    if (CheckFive(r, c, aiColor)) {
-        MessageBox(GetHWnd(), dualMode ? L"白棋获胜！" : L"AI 获胜！", L"游戏结束", MB_OK);
+
+    int result = JudgeAfterMove(r, c, aiColor);
+    if (result != 0) {
+        ShowEndMessage(result, aiColor);
         gameOver = 1; viewing = 1; RedrawBoard(1);
     }
+
     isPlayerTurn = 1;
     ResetPlayerTimer();
 }
 
+// ===================== 菜单 =====================
 void DrawMenu() {
+    int menuW = 640;
     cleardevice();
     setbkcolor(RGB(18, 16, 22));
     cleardevice();
@@ -598,108 +686,118 @@ void DrawMenu() {
     int modeW = 160;
     int gap = 28;
     int totalW = titleW + gap + modeW;
-    int startX = (BOARD_PX - totalW) / 2;
+    int startX = (menuW - totalW) / 2;
 
-    outtextxy(startX, 32, L"五子棋");
+    outtextxy(startX, 28, L"五子棋");
 
     COLORREF modeColor = pausedGame ? RGB(55, 55, 65) : (dualMode ? RGB(35, 140, 65) : RGB(35, 110, 190));
-    DrawNiceButton(startX + titleW + gap, 30, modeW, 54, dualMode ? L"双人对战" : L"人机对战", modeColor, true);
+    DrawNiceButton(startX + titleW + gap, 26, modeW, 54, dualMode ? L"双人对战" : L"人机对战", modeColor, true);
 
-    settextstyle(22, 0, L"微软雅黑");
+    settextstyle(20, 0, L"微软雅黑");
     settextcolor(RGB(190, 190, 200));
 
-    if (!dualMode) {
-        outtextxy(55, 115, L"难度");
-        outtextxy(55, 225, L"执子");
-    }
+    outtextxy(55, 100, L"棋盘");
+    DrawNiceButton(55, 125, 140, 44, L"15 路", RGB(42, 42, 52), GRID == 15);
+    DrawNiceButton(215, 125, 140, 44, L"19 路", RGB(42, 42, 52), GRID == 19);
 
     if (!dualMode) {
-        DrawNiceButton(55, 145, 160, 52, L"简单", RGB(42, 42, 52), difficulty == 1);
-        DrawNiceButton(235, 145, 160, 52, L"中等", RGB(42, 42, 52), difficulty == 2);
-        DrawNiceButton(415, 145, 160, 52, L"困难", RGB(42, 42, 52), difficulty == 3);
+        outtextxy(55, 185, L"难度");
+        outtextxy(55, 290, L"执子");
 
-        DrawNiceButton(55, 255, 160, 52, L"黑棋", RGB(42, 42, 52), playerColor == STONE_BLACK);
-        DrawNiceButton(235, 255, 160, 52, L"白棋", RGB(42, 42, 52), playerColor == STONE_WHITE);
-        DrawNiceButton(415, 255, 160, 52, L"随机", RGB(42, 42, 52), playerColor == 0);
+        DrawNiceButton(55, 210, 140, 48, L"简单", RGB(42, 42, 52), difficulty == 1);
+        DrawNiceButton(215, 210, 140, 48, L"中等", RGB(42, 42, 52), difficulty == 2);
+        DrawNiceButton(375, 210, 140, 48, L"困难", RGB(42, 42, 52), difficulty == 3);
+
+        DrawNiceButton(55, 315, 140, 48, L"黑棋", RGB(42, 42, 52), playerColor == STONE_BLACK);
+        DrawNiceButton(215, 315, 140, 48, L"白棋", RGB(42, 42, 52), playerColor == STONE_WHITE);
+        DrawNiceButton(375, 315, 140, 48, L"随机", RGB(42, 42, 52), playerColor == 0);
 
         if (difficulty == 3) {
             settextcolor(RGB(190, 190, 200));
             settextstyle(18, 0, L"微软雅黑");
-            outtextxy(415, 205, L"深度");
+            outtextxy(375, 270, L"深度");
 
             setfillcolor(RGB(32, 32, 42));
-            solidroundrect(485, 200, 525, 234, 8, 8);
+            solidroundrect(445, 265, 485, 298, 8, 8);
             settextcolor(WHITE);
             wchar_t buf[8];
             swprintf_s(buf, L"%d", hardDepth);
-            DrawCenteredText(505, 217, buf);
+            DrawCenteredText(465, 281, buf);
 
-            DrawNiceButton(535, 198, 34, 16, L"▲", RGB(50, 50, 60));
-            DrawNiceButton(535, 216, 34, 16, L"▼", RGB(50, 50, 60));
+            DrawNiceButton(495, 263, 34, 16, L"▲", RGB(50, 50, 60));
+            DrawNiceButton(495, 281, 34, 16, L"▼", RGB(50, 50, 60));
         }
     }
 
     setfillcolor(pausedGame ? RGB(50, 50, 60) : RGB(42, 42, 52));
-    solidroundrect(55, 335, 95, 375, 8, 8);
+    solidroundrect(55, 390, 95, 430, 8, 8);
     if (useForbidden && !pausedGame) {
         setlinecolor(RGB(50, 170, 80));
         setlinestyle(PS_SOLID, 3);
-        line(67, 355, 80, 368);
-        line(80, 368, 90, 340);
+        line(67, 410, 80, 423);
+        line(80, 423, 90, 395);
     }
     settextcolor(pausedGame ? RGB(130, 130, 130) : RGB(200, 200, 210));
     settextstyle(20, 0, L"微软雅黑");
-    outtextxy(110, 345, L"启用禁手");
+    outtextxy(110, 400, L"启用禁手");
 
     setfillcolor(RGB(42, 42, 52));
-    solidroundrect(230, 335, 270, 375, 8, 8);
+    solidroundrect(230, 390, 270, 430, 8, 8);
     if (enableBGM) {
         setlinecolor(RGB(50, 170, 80));
         setlinestyle(PS_SOLID, 3);
-        line(242, 355, 255, 368);
-        line(255, 368, 265, 340);
+        line(242, 410, 255, 423);
+        line(255, 423, 265, 395);
     }
     settextcolor(RGB(200, 200, 210));
-    outtextxy(285, 345, L"音乐");
+    outtextxy(285, 400, L"音乐");
 
-    solidroundrect(380, 335, 420, 375, 8, 8);
+    solidroundrect(380, 390, 420, 430, 8, 8);
     if (enableSFX) {
         setlinecolor(RGB(50, 170, 80));
         setlinestyle(PS_SOLID, 3);
-        line(392, 355, 405, 368);
-        line(405, 368, 415, 340);
+        line(392, 410, 405, 423);
+        line(405, 423, 415, 395);
     }
-    outtextxy(435, 345, L"音效");
+    outtextxy(435, 400, L"音效");
 
     settextcolor(pausedGame ? RGB(130, 130, 130) : RGB(190, 190, 200));
     settextstyle(18, 0, L"微软雅黑");
-    outtextxy(55, 405, L"计时器");
+    outtextxy(55, 460, L"计时器");
     const wchar_t* labels[] = { L"5秒", L"10秒", L"15秒", L"30秒", L"无限制" };
     int baseX = 145;
     for (int i = 0; i < 5; i++) {
-        int x = baseX + i * 100;
+        int x = baseX + i * 90;
         COLORREF col = pausedGame ? RGB(50, 50, 60) : (timerLevel == i ? RGB(35, 110, 190) : RGB(42, 42, 52));
-        DrawNiceButton(x, 395, 85, 42, labels[i], col, timerLevel == i);
+        DrawNiceButton(x, 450, 78, 40, labels[i], col, timerLevel == i);
     }
 
     if (pausedGame) {
         int btnW = 175;
         int gapBtn = 55;
         int totalBtnW = btnW * 2 + gapBtn;
-        int btnStartX = (BOARD_PX - totalBtnW) / 2;
-        DrawNiceButton(btnStartX, 500, btnW, 56, L"继续游戏", RGB(35, 140, 65));
-        DrawNiceButton(btnStartX + btnW + gapBtn, 500, btnW, 56, L"重制游戏", RGB(190, 55, 45));
+        int btnStartX = (menuW - totalBtnW) / 2;
+        DrawNiceButton(btnStartX, 540, btnW, 56, L"继续游戏", RGB(35, 140, 65));
+        DrawNiceButton(btnStartX + btnW + gapBtn, 540, btnW, 56, L"重制游戏", RGB(190, 55, 45));
     }
     else {
-        DrawNiceButton(200, 500, 260, 56, L"开 始", RGB(190, 55, 45));
+        DrawNiceButton((menuW - 260) / 2, 540, 260, 56, L"开 始", RGB(190, 55, 45));
     }
 
-    DrawNiceButton(200, 580, 260, 50, L"退 出", RGB(55, 55, 65));
+    DrawNiceButton((menuW - 260) / 2, 620, 260, 50, L"退 出", RGB(55, 55, 65));
 }
 
 void RunMenu() {
     int needRedraw = 1;
+    int menuW = 640, menuH = 720;
     if (enableBGM) PlayBGM();
+
+    if (getwidth() != menuW || getheight() != menuH) {
+        closegraph();
+        initgraph(menuW, menuH);
+        SetWindowText(GetHWnd(), L"五子棋 · 设置");
+    }
+
     while (1) {
         if (needRedraw) { DrawMenu(); needRedraw = 0; }
         ExMessage msg;
@@ -712,57 +810,62 @@ void RunMenu() {
             int modeW = 160;
             int gap = 28;
             int totalW = titleW + gap + modeW;
-            int startX = (BOARD_PX - totalW) / 2;
+            int startX = (menuW - totalW) / 2;
             int modeX1 = startX + titleW + gap;
             int modeX2 = modeX1 + modeW;
 
+            if (!pausedGame && y >= 125 && y <= 169) {
+                if (x >= 55 && x <= 195 && GRID != 15) { GRID = 15; changed = 1; }
+                else if (x >= 215 && x <= 355 && GRID != 19) { GRID = 19; changed = 1; }
+            }
+
             if (!dualMode) {
-                if (y >= 145 && y <= 197) {
-                    if (x >= 55 && x <= 215 && difficulty != 1) { difficulty = 1; changed = 1; }
-                    else if (x >= 235 && x <= 395 && difficulty != 2) { difficulty = 2; changed = 1; }
-                    else if (x >= 415 && x <= 575 && difficulty != 3) { difficulty = 3; changed = 1; }
+                if (y >= 210 && y <= 258) {
+                    if (x >= 55 && x <= 195 && difficulty != 1) { difficulty = 1; changed = 1; }
+                    else if (x >= 215 && x <= 355 && difficulty != 2) { difficulty = 2; changed = 1; }
+                    else if (x >= 375 && x <= 515 && difficulty != 3) { difficulty = 3; changed = 1; }
                 }
-                if (y >= 255 && y <= 307) {
-                    if (x >= 55 && x <= 215 && playerColor != STONE_BLACK) { playerColor = STONE_BLACK; changed = 1; }
-                    else if (x >= 235 && x <= 395 && playerColor != STONE_WHITE) { playerColor = STONE_WHITE; changed = 1; }
-                    else if (x >= 415 && x <= 575 && playerColor != 0) { playerColor = 0; changed = 1; }
+                if (y >= 315 && y <= 363) {
+                    if (x >= 55 && x <= 195 && playerColor != STONE_BLACK) { playerColor = STONE_BLACK; changed = 1; }
+                    else if (x >= 215 && x <= 355 && playerColor != STONE_WHITE) { playerColor = STONE_WHITE; changed = 1; }
+                    else if (x >= 375 && x <= 515 && playerColor != 0) { playerColor = 0; changed = 1; }
                 }
                 if (difficulty == 3) {
-                    if (x >= 535 && x <= 569 && y >= 198 && y <= 214) {
+                    if (x >= 495 && x <= 529 && y >= 263 && y <= 279) {
                         if (hardDepth < 20) hardDepth += 2;
                         changed = 1;
                     }
-                    if (x >= 535 && x <= 569 && y >= 216 && y <= 232) {
+                    if (x >= 495 && x <= 529 && y >= 281 && y <= 297) {
                         if (hardDepth > 2) hardDepth -= 2;
                         changed = 1;
                     }
                 }
             }
-            if (!pausedGame && x >= 55 && x <= 95 && y >= 335 && y <= 375) {
+            if (!pausedGame && x >= 55 && x <= 95 && y >= 390 && y <= 430) {
                 useForbidden = !useForbidden;
                 changed = 1;
             }
-            if (x >= 230 && x <= 270 && y >= 335 && y <= 375) {
+            if (x >= 230 && x <= 270 && y >= 390 && y <= 430) {
                 enableBGM = !enableBGM;
                 if (enableBGM) PlayBGM();
                 else StopBGM();
                 changed = 1;
             }
-            if (x >= 380 && x <= 420 && y >= 335 && y <= 375) {
+            if (x >= 380 && x <= 420 && y >= 390 && y <= 430) {
                 enableSFX = !enableSFX;
                 changed = 1;
             }
-            if (!pausedGame && y >= 395 && y <= 437) {
+            if (!pausedGame && y >= 450 && y <= 490) {
                 for (int i = 0; i < 5; i++) {
-                    int bx = 145 + i * 100;
-                    if (x >= bx && x <= bx + 85 && timerLevel != i) {
+                    int bx = 145 + i * 90;
+                    if (x >= bx && x <= bx + 78 && timerLevel != i) {
                         timerLevel = i;
                         changed = 1;
                         break;
                     }
                 }
             }
-            if (!pausedGame && x >= modeX1 && x <= modeX2 && y >= 30 && y <= 84) {
+            if (!pausedGame && x >= modeX1 && x <= modeX2 && y >= 26 && y <= 80) {
                 dualMode = !dualMode;
                 changed = 1;
             }
@@ -771,26 +874,29 @@ void RunMenu() {
                 int btnW = 175;
                 int gapBtn = 55;
                 int totalBtnW = btnW * 2 + gapBtn;
-                int btnStartX = (BOARD_PX - totalBtnW) / 2;
+                int btnStartX = (menuW - totalBtnW) / 2;
 
-                if (x >= btnStartX && x <= btnStartX + btnW && y >= 500 && y <= 556) {
+                if (x >= btnStartX && x <= btnStartX + btnW && y >= 540 && y <= 596)
                     return;
-                }
-                if (x >= btnStartX + btnW + gapBtn && x <= btnStartX + btnW * 2 + gapBtn && y >= 500 && y <= 556) {
+                if (x >= btnStartX + btnW + gapBtn && x <= btnStartX + btnW * 2 + gapBtn && y >= 540 && y <= 596) {
                     pausedGame = 0;
                     needRedraw = 1;
                     continue;
                 }
             }
             else {
-                if (x >= 200 && x <= 460 && y >= 500 && y <= 556) {
+                if (x >= (menuW - 260) / 2 && x <= (menuW - 260) / 2 + 260 && y >= 540 && y <= 596) {
                     if (playerColor == 0) playerColor = (rng() % 2 == 0) ? STONE_BLACK : STONE_WHITE;
                     aiColor = 3 - playerColor;
+                    UpdateBoardSize();
+                    closegraph();
+                    initgraph(BOARD_PX, WIN_H);
+                    SetWindowText(GetHWnd(), L"五子棋 · 对局");
                     return;
                 }
             }
 
-            if (x >= 200 && x <= 460 && y >= 580 && y <= 630) {
+            if (x >= (menuW - 260) / 2 && x <= (menuW - 260) / 2 + 260 && y >= 620 && y <= 670) {
                 StopBGM();
                 closegraph();
                 exit(0);
@@ -803,10 +909,11 @@ void RunMenu() {
 
 void UndoToPlayer() {
     if (history.size() < 2 || gameOver) return;
-    std::pair<int, int> ai = history.back(); history.pop_back(); board[ai.first][ai.second] = EMPTY; moveCount--;
-    std::pair<int, int> pl = history.back(); history.pop_back(); board[pl.first][pl.second] = EMPTY; moveCount--;
+    auto ai = history.back(); history.pop_back(); board[ai.first][ai.second] = EMPTY; moveCount--;
+    auto pl = history.back(); history.pop_back(); board[pl.first][pl.second] = EMPTY; moveCount--;
     if (!history.empty()) { lastR = history.back().first; lastC = history.back().second; }
     else lastR = lastC = -1;
+
     int playerMoves = 0;
     for (size_t i = 0; i < history.size(); i++) {
         if ((i % 2 == 0 && playerColor == STONE_BLACK) || (i % 2 == 1 && playerColor == STONE_WHITE))
@@ -835,7 +942,12 @@ void RunGame() {
     isPlayerTurn = 1;
     ResetPlayerTimer();
     RedrawBoard();
-    if (!dualMode && playerColor == STONE_WHITE && moveCount == 0) { Sleep(400); DoAIMove(); }
+
+    if (!dualMode && playerColor == STONE_WHITE && moveCount == 0) {
+        Sleep(400);
+        DoAIMove();
+    }
+
     ExMessage msg;
     int lastHoverTime = 0;
     while (1) {
@@ -874,26 +986,27 @@ void RunGame() {
                     if (x >= 35 && x <= 180) { UndoToPlayer(); continue; }
                     if (x >= BOARD_PX - 180 && x <= BOARD_PX - 35) {
                         if (!gameOver && playerHasMoved) pausedGame = 1;
+                        closegraph();
+                        initgraph(640, 720);
+                        SetWindowText(GetHWnd(), L"五子棋 · 设置");
                         return;
                     }
                 }
                 if (gameOver) continue;
+
                 int c = (x - MARGIN + CELL / 2) / CELL;
                 int r = (y - MARGIN + CELL / 2) / CELL;
                 if (r < 0 || r >= GRID || c < 0 || c >= GRID || board[r][c] != EMPTY) continue;
 
                 int placeColor = dualMode ? currentTurn : playerColor;
-                if (moveCount == 0 && placeColor == STONE_BLACK && (r != 9 || c != 9)) {
+
+                if (moveCount == 0 && placeColor == STONE_BLACK && (r != Center() || c != Center())) {
                     MessageBox(GetHWnd(), L"黑棋第一手必须下在天元！", L"提示", MB_OK);
                     continue;
                 }
+
                 board[r][c] = placeColor;
-                if (IsForbidden(r, c, placeColor)) {
-                    board[r][c] = EMPTY;
-                    MessageBox(GetHWnd(), L"禁手！你输了", L"游戏结束", MB_OK);
-                    gameOver = 1; viewing = 1; RedrawBoard(1); continue;
-                }
-                history.push_back(std::make_pair(r, c));
+                history.push_back({ r, c });
                 lastR = r; lastC = c;
                 moveCount++;
                 playerHasMoved = 1;
@@ -901,16 +1014,20 @@ void RunGame() {
                 PlayDropSound();
                 RedrawBoard();
 
-                if (CheckFive(r, c, placeColor)) {
-                    const wchar_t* winMsg = dualMode ?
-                        (placeColor == STONE_BLACK ? L"黑棋获胜！" : L"白棋获胜！") :
-                        L"恭喜你获胜！";
-                    MessageBox(GetHWnd(), winMsg, L"游戏结束", MB_OK);
-                    gameOver = 1; viewing = 1; RedrawBoard(1); continue;
+                int result = JudgeAfterMove(r, c, placeColor);
+                if (result != 0) {
+                    ShowEndMessage(result, placeColor);
+                    gameOver = 1; viewing = 1; RedrawBoard(1);
+                    continue;
                 }
 
                 if (dualMode) {
                     currentTurn = 3 - currentTurn;
+                    if (!HasLegalMove(currentTurn)) {
+                        MessageBox(GetHWnd(), L"对方无合法着法，和棋！", L"游戏结束", MB_OK);
+                        gameOver = 1; viewing = 1; RedrawBoard(1);
+                        continue;
+                    }
                     ResetPlayerTimer();
                     RedrawBoard();
                 }
@@ -925,10 +1042,15 @@ void RunGame() {
 
 int main() {
     GetExeDir();
-    initgraph(BOARD_PX, WIN_H);
-    SetWindowText(GetHWnd(), L"五子棋");
+    GRID = 15;
+    UpdateBoardSize();
+    initgraph(640, 720);
+    SetWindowText(GetHWnd(), L"五子棋 · 设置");
     if (enableBGM) PlayBGM();
-    while (1) { RunMenu(); RunGame(); }
+    while (1) {
+        RunMenu();
+        RunGame();
+    }
     StopBGM();
     closegraph();
     return 0;
